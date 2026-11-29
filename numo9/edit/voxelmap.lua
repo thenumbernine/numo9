@@ -66,6 +66,9 @@ function EditVoxelMap:init(args)
 		end,
 	}
 
+	self:newUI_setup()
+	self:newUI_addEditTabs()
+
 	self.tileSel = TileSelect{
 		edit = self,
 		getMeshIndex = function(tilesel)
@@ -79,9 +82,6 @@ function EditVoxelMap:init(args)
 			edit:updateVoxCurSel()
 		end,
 	}
-
-	self:newUI_setup()
-	self:newUI_addEditTabs()
 
 	local x, y = 48, 0
 
@@ -168,8 +168,7 @@ function EditVoxelMap:init(args)
 	x = x + 6
 
 	self:addChild(self.tileSel:makeButton{
-		owner = self,
-		pos = {x, y},
+		buttonPos = {x, y},
 	})
 	x = x + 6
 
@@ -740,9 +739,7 @@ function EditVoxelMap:update()
 	local mapbox = mapsize and box3d(vec3d(0,0,0), mapsize)
 	local mapboxIE = mapsize and box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
-	if self.tileSel:doPopup() then
-		-- handled in doPopup()
-	elseif self.meshPickOpen
+	if self.meshPickOpen
 	or self.orientationPickOpen
 	then
 		-- use menu coords which are odd and determined by matMenuReset

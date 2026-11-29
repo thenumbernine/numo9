@@ -206,9 +206,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseMove_bubbleIn', 'onMouseMove', event)
 			end
 		end
-	end
-
-	if sdlEvent.type == sdl.SDL_EVENT_MOUSE_BUTTON_DOWN then
+	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_BUTTON_DOWN then
 		self:bubbleCallback(self.widgetUnderMouse, 'onMouseDown_bubbleIn', 'onMouseDown', event)
 	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_BUTTON_UP then
 
@@ -223,6 +221,8 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 
 		-- clears .mouseDownOnThis
 		self:bubbleCallback(self.widgetUnderMouse, 'onMouseUp_bubbleIn', 'onMouseUp', event)
+	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_WHEEL then
+		self:bubbleCallback(self.widgetUnderMouse, 'onWheel_bubbleIn', 'onWheel', event)
 	end
 
 	if self.activeElement then

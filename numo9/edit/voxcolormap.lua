@@ -8,23 +8,19 @@ local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 local quatd = require 'vec-ffi.quatd'
 local Image = require 'image'
-local gl = require 'gl'
 
 local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
 local Orbit = require 'numo9.ui.orbit'
-local TileSelect = require 'numo9.ui.tilesel'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIBlobSelect = require 'numo9.ui.blobselect'
 local UIButton = require 'numo9.ui.button'
 local UISpinner = require 'numo9.ui.spinner'
 local UITextField = require 'numo9.ui.textfield'
-local UICheckbox = require 'numo9.ui.checkbox'
 local UIRadio = require 'numo9.ui.radio'
 
 local numo9_rom = require 'numo9.rom'
-local spriteSize = numo9_rom.spriteSize
 local matArrType = numo9_rom.matArrType
 local voxColorMapSizeType = numo9_rom.voxColorMapSizeType
 local voxColorMapEmptyValue = numo9_rom.voxColorMapEmptyValue
@@ -108,6 +104,11 @@ function EditVoxelMap:init(args)
 			size = {100,40},
 			zIndex = -10,
 			-- TODO size autogen from children...
+			events = {
+				click = function(target, e)
+					e:preventDefault()
+				end,
+			},
 		}
 		self.resizePopup.visibility = 'hidden'
 		self:addChild(self.resizePopup)

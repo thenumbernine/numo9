@@ -63,6 +63,7 @@ function UIWidget:init(args)
 		mouseup
 		mousemove
 		click
+		wheel
 		input = textfield on any key change
 		change = textfield on 'enter' or blur
 		keyup, keydown = yup
@@ -320,6 +321,13 @@ function UIWidget:onMouseMove_bubbleIn(...)
 end
 function UIWidget:onMouseMove(...)
 	self:triggerEvents('mousemove', false, ...)
+end
+
+function UIWidget:onWheel_bubbleIn(...)
+	self:triggerEvents('wheel', true, ...)
+end
+function UIWidget:onWheel(...)
+	self:triggerEvents('wheel', false, ...)
 end
 
 -- doesn't bubble

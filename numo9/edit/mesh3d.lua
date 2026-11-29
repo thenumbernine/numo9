@@ -69,7 +69,11 @@ function EditMesh3D:init(args)
 		end,
 	}
 
-	-- still mostly the old UI...
+	self.meshEditModeText = ''
+
+	self:newUI_setup()
+	self:newUI_addEditTabs()
+
 	self.tileSel = TileSelect{
 		edit = self,
 		getMeshIndex = function(self)
@@ -77,11 +81,6 @@ function EditMesh3D:init(args)
 		end,
 	}
 	self.tileSel.pos.x = 2	-- initialize to one 16x16 past the 0,0 tile (which is very often clear)
-
-	self.meshEditModeText = ''
-
-	self:newUI_setup()
-	self:newUI_addEditTabs()
 
 	local x, y = 50, 0
 
@@ -215,8 +214,7 @@ function EditMesh3D:init(args)
 	x = x + 6
 
 	self:addChild(self.tileSel:makeButton{
-		owner = self,
-		pos = {x, y},
+		buttonPos = {x, y},
 	})
 	x = x + 7
 
@@ -1236,679 +1234,675 @@ function EditMesh3D:update()
 	local mesh3DBlob = app.blobs.mesh3d[self.mesh3DBlobIndex+1]
 	local numVtxs, numIndexes, vtxs, inds
 
-	local tileSelHandled = self.tileSel:doPopup()
-
 	if mesh3DBlob then
 		numVtxs = mesh3DBlob:getNumVertexes()
 		vtxs = mesh3DBlob:getVertexPtr()
 		inds = mesh3DBlob:getIndexPtr()
 
-		if not tileSelHandled then
-			handled = orbit:beginDraw() or handled
+		handled = orbit:beginDraw() or handled
 
-			app:matscale(voxelVertexScale_x2_inv, voxelVertexScale_x2_inv, voxelVertexScale_x2_inv)
+		app:matscale(voxelVertexScale_x2_inv, voxelVertexScale_x2_inv, voxelVertexScale_x2_inv)
 
-			-- draw the 3D model here
-			-- TODO this goes slow af
-			-- instead please swap out polygon mode (is it possible?) or (can't do geom shaders and be webgl2 compat) hmm ...
-			if self.wireframe then
-				local eps = .01
-				local color = 0xd
-				local thickness = 1.5
-				for i=0,self:getNumIndexes()-3,3 do
-					for j=0,2 do
-						local a = self:getVtxIndPtr(i+j)
-						local b = self:getVtxIndPtr(i+(j+1)%3)
-						app:drawSolidLine3D(
-							tonumber(a.x) - fwd.x * eps, tonumber(a.y) - fwd.y * eps, tonumber(a.z) - fwd.z * eps,
-							tonumber(b.x) - fwd.x * eps, tonumber(b.y) - fwd.y * eps, tonumber(b.z) - fwd.z * eps,
-							color,
-							thickness,
-							app.paletteMenuTex)
-					end
+		-- draw the 3D model here
+		-- TODO this goes slow af
+		-- instead please swap out polygon mode (is it possible?) or (can't do geom shaders and be webgl2 compat) hmm ...
+		if self.wireframe then
+			local eps = .01
+			local color = 0xd
+			local thickness = 1.5
+			for i=0,self:getNumIndexes()-3,3 do
+				for j=0,2 do
+					local a = self:getVtxIndPtr(i+j)
+					local b = self:getVtxIndPtr(i+(j+1)%3)
+					app:drawSolidLine3D(
+						tonumber(a.x) - fwd.x * eps, tonumber(a.y) - fwd.y * eps, tonumber(a.z) - fwd.z * eps,
+						tonumber(b.x) - fwd.x * eps, tonumber(b.y) - fwd.y * eps, tonumber(b.z) - fwd.z * eps,
+						color,
+						thickness,
+						app.paletteMenuTex)
 				end
 			end
-			if self.drawNormals then
-				local color = 0xb
-				local thickness = 2
-				for i=0,self:getNumIndexes()-3,3 do
-					local v0 = self:getVtxIndPtr(i+0)
-					local v1 = self:getVtxIndPtr(i+1)
-					local v2 = self:getVtxIndPtr(i+2)
-					local v0x, v0y, v0z = tonumber(v0.x), tonumber(v0.y), tonumber(v0.z)
-					local v1x, v1y, v1z = tonumber(v1.x), tonumber(v1.y), tonumber(v1.z)
-					local v2x, v2y, v2z = tonumber(v2.x), tonumber(v2.y), tonumber(v2.z)
-					local d0x = v1x - v0x
-					local d0y = v1y - v0y
-					local d0z = v1z - v0z
-					local d1x = v2x - v1x
-					local d1y = v2y - v1y
-					local d1z = v2z - v1z
-					local nx = d0y * d1z - d0z * d1y
-					local ny = d0z * d1x - d0x * d1z
-					local nz = d0x * d1y - d0y * d1x
-					local nlenSq = nx^2 + ny^2 + nz^2
-					if nlenSq > 1e-7 then
-						--local s = 8192 / math.sqrt(nlenSq)
-						-- |n| = |dx| * |dy| * sin(theta) angle between them
-						-- |n| = 1/2 area of the triangle formed by dx & dy
-						-- I want the resulting normal length to be proportional to the sides.
-						-- ideally, equal to the cube-root of the product of all 3 sides
-						-- or maybe the maximum length of all 3 sides
-						local s = .25 * (
-							math.sqrt(d0x^2 + d0y^2 + d0z^2)
-							+ math.sqrt(d1x^2 + d1y^2 + d1z^2)
-						) / math.sqrt(nlenSq)
-						--local s = 1/32768
-						nx = nx * s
-						ny = ny * s
-						nz = nz * s
-						local cx = (v0x + v1x + v2x) / 3
-						local cy = (v0y + v1y + v2y) / 3
-						local cz = (v0z + v1z + v2z) / 3
-						app:drawSolidLine3D(
-							cx, cy, cz,
-							cx + nx, cy + ny, cz + nz,
-							color,
-							thickness,
-							app.paletteMenuTex)
-					end
+		end
+		if self.drawNormals then
+			local color = 0xb
+			local thickness = 2
+			for i=0,self:getNumIndexes()-3,3 do
+				local v0 = self:getVtxIndPtr(i+0)
+				local v1 = self:getVtxIndPtr(i+1)
+				local v2 = self:getVtxIndPtr(i+2)
+				local v0x, v0y, v0z = tonumber(v0.x), tonumber(v0.y), tonumber(v0.z)
+				local v1x, v1y, v1z = tonumber(v1.x), tonumber(v1.y), tonumber(v1.z)
+				local v2x, v2y, v2z = tonumber(v2.x), tonumber(v2.y), tonumber(v2.z)
+				local d0x = v1x - v0x
+				local d0y = v1y - v0y
+				local d0z = v1z - v0z
+				local d1x = v2x - v1x
+				local d1y = v2y - v1y
+				local d1z = v2z - v1z
+				local nx = d0y * d1z - d0z * d1y
+				local ny = d0z * d1x - d0x * d1z
+				local nz = d0x * d1y - d0y * d1x
+				local nlenSq = nx^2 + ny^2 + nz^2
+				if nlenSq > 1e-7 then
+					--local s = 8192 / math.sqrt(nlenSq)
+					-- |n| = |dx| * |dy| * sin(theta) angle between them
+					-- |n| = 1/2 area of the triangle formed by dx & dy
+					-- I want the resulting normal length to be proportional to the sides.
+					-- ideally, equal to the cube-root of the product of all 3 sides
+					-- or maybe the maximum length of all 3 sides
+					local s = .25 * (
+						math.sqrt(d0x^2 + d0y^2 + d0z^2)
+						+ math.sqrt(d1x^2 + d1y^2 + d1z^2)
+					) / math.sqrt(nlenSq)
+					--local s = 1/32768
+					nx = nx * s
+					ny = ny * s
+					nz = nz * s
+					local cx = (v0x + v1x + v2x) / 3
+					local cy = (v0y + v1y + v2y) / 3
+					local cz = (v0z + v1z + v2z) / 3
+					app:drawSolidLine3D(
+						cx, cy, cz,
+						cx + nx, cy + ny, cz + nz,
+						color,
+						thickness,
+						app.paletteMenuTex)
 				end
 			end
+		end
 
 
-			local pushHD2DFlags = app.ram.HD2DFlags
-			app.ram.HD2DFlags = self.menuUseLighting and 0xff or 0
+		local pushHD2DFlags = app.ram.HD2DFlags
+		app.ram.HD2DFlags = self.menuUseLighting and 0xff or 0
+		if app.ram.HD2DFlags ~= pushHD2DFlags then
+			app:onHD2DFlagsChange()
+		end
+
+		local pushCullFace = app.ram.cullFace
+		app.ram.cullFace = self.menuUseCullFace
+		if app.ram.cullFace ~= pushCullFace then
+			app:onCullFaceChange()
+		end
+
+		if self.drawFaces then
+			-- set the current selected palette via RAM registry to self.paletteBlobIndex
+			local pushPalBlobIndex = app.ram.paletteBlobIndex
+			app.ram.paletteBlobIndex = self.paletteBlobIndex
+			app:drawMesh3D(
+				self.mesh3DBlobIndex,
+				self.tileSel.pos.x << tileSizeInBits,
+				self.tileSel.pos.y << tileSizeInBits,
+				self.sheetBlobIndex
+			)
+			app.ram.paletteBlobIndex = pushPalBlobIndex
+		end
+
+		if app.ram.cullFace ~= pushCullFace then
+			app.ram.cullFace = pushCullFace
+			app:onCullFaceChange()
+		end
+		if self.menuUseLighting then
+			app:flushToFinalRGB(true)
 			if app.ram.HD2DFlags ~= pushHD2DFlags then
+				app.ram.HD2DFlags = pushHD2DFlags
 				app:onHD2DFlagsChange()
 			end
+		end
 
-			local pushCullFace = app.ram.cullFace
-			app.ram.cullFace = self.menuUseCullFace
-			if app.ram.cullFace ~= pushCullFace then
-				app:onCullFaceChange()
-			end
+		-- from here on, no depth mask, since it is all mesh highlights
+		local pushBlend = app.currentBlendMode
+		app:triBuf_flush()
+		app:setBlendMode(1)	-- average
+		gl.glDisable(gl.GL_DEPTH_TEST)
 
-			if self.drawFaces then
-				-- set the current selected palette via RAM registry to self.paletteBlobIndex
-				local pushPalBlobIndex = app.ram.paletteBlobIndex
-				app.ram.paletteBlobIndex = self.paletteBlobIndex
-				app:drawMesh3D(
-					self.mesh3DBlobIndex,
-					self.tileSel.pos.x << tileSizeInBits,
-					self.tileSel.pos.y << tileSizeInBits,
-					self.sheetBlobIndex
-				)
-				app.ram.paletteBlobIndex = pushPalBlobIndex
-			end
 
-			if app.ram.cullFace ~= pushCullFace then
-				app.ram.cullFace = pushCullFace
-				app:onCullFaceChange()
-			end
-			if self.menuUseLighting then
-				app:flushToFinalRGB(true)
-				if app.ram.HD2DFlags ~= pushHD2DFlags then
-					app.ram.HD2DFlags = pushHD2DFlags
-					app:onHD2DFlagsChange()
+		if mouseULX ~= lastMouseULX or mouseULY ~= lastMouseULY then
+			local mouseUL = vec2d(mouseULX, mouseULY)
+			if self.meshEditForm == 'vertexes' then
+				--[[
+				click-to-toggle in vertex mode
+				what to do for multiple overlapping vertexes ...
+				how does blender handle it?
+				--]]
+				local bestDistSq = 7*7	-- 7 = max pixel dist to click to select
+				local bestVtxIndex
+				for i=0,numVtxs-1 do
+					local v = vtxs + i
+					-- sx sy are in [0,app.width)x[0,app.height) coords
+					local s = vec2d(trunc2(app:transform(v.x, v.y, v.z, 1)))
+					local distSq = (mouseUL - s):lenSq()
+					if distSq < bestDistSq then
+						bestDistSq = distSq
+						bestVtxIndex = i
+					-- only select the first one
+					end
 				end
-			end
-
-			-- from here on, no depth mask, since it is all mesh highlights
-			local pushBlend = app.currentBlendMode
-			app:triBuf_flush()
-			app:setBlendMode(1)	-- average
-			gl.glDisable(gl.GL_DEPTH_TEST)
-
-
-			if mouseULX ~= lastMouseULX or mouseULY ~= lastMouseULY then
-				local mouseUL = vec2d(mouseULX, mouseULY)
-				if self.meshEditForm == 'vertexes' then
-					--[[
-					click-to-toggle in vertex mode
-					what to do for multiple overlapping vertexes ...
-					how does blender handle it?
-					--]]
-					local bestDistSq = 7*7	-- 7 = max pixel dist to click to select
-					local bestVtxIndex
-					for i=0,numVtxs-1 do
-						local v = vtxs + i
-						-- sx sy are in [0,app.width)x[0,app.height) coords
-						local s = vec2d(trunc2(app:transform(v.x, v.y, v.z, 1)))
-						local distSq = (mouseUL - s):lenSq()
-						if distSq < bestDistSq then
-							bestDistSq = distSq
-							bestVtxIndex = i
-						-- only select the first one
-						end
-					end
-					if bestVtxIndex then
-						self.mouseoverVertexIndexSet = {[bestVtxIndex] = true}
-					elseif next(self.mouseoverVertexIndexSet) then
-						self.mouseoverVertexIndexSet = {}
-					end
-				elseif self.meshEditForm == 'edges' then
-					-- find the best edge, toggle its selection if not selected
-					local bestDistSq = math.huge
-					local bestEdges
-					for i=0,self:getNumIndexes()-1,3 do
+				if bestVtxIndex then
+					self.mouseoverVertexIndexSet = {[bestVtxIndex] = true}
+				elseif next(self.mouseoverVertexIndexSet) then
+					self.mouseoverVertexIndexSet = {}
+				end
+			elseif self.meshEditForm == 'edges' then
+				-- find the best edge, toggle its selection if not selected
+				local bestDistSq = math.huge
+				local bestEdges
+				for i=0,self:getNumIndexes()-1,3 do
 --DEBUG:print('edge sel', i, self:getNumIndexes())
-						local v0 = self:getVtxIndPtr(i + 0)
-						local v1 = self:getVtxIndPtr(i + 1)
-						local v2 = self:getVtxIndPtr(i + 2)
-						local s0 = vec2d(trunc2(app:transform(v0.x, v0.y, v0.z, 1)))
-						local s1 = vec2d(trunc2(app:transform(v1.x, v1.y, v1.z, 1)))
-						local s2 = vec2d(trunc2(app:transform(v2.x, v2.y, v2.z, 1)))
-						local curl = vec2d.det(s2 - s1, s1 - s0)
-						local s = table{s0, s1, s2}
+					local v0 = self:getVtxIndPtr(i + 0)
+					local v1 = self:getVtxIndPtr(i + 1)
+					local v2 = self:getVtxIndPtr(i + 2)
+					local s0 = vec2d(trunc2(app:transform(v0.x, v0.y, v0.z, 1)))
+					local s1 = vec2d(trunc2(app:transform(v1.x, v1.y, v1.z, 1)))
+					local s2 = vec2d(trunc2(app:transform(v2.x, v2.y, v2.z, 1)))
+					local curl = vec2d.det(s2 - s1, s1 - s0)
+					local s = table{s0, s1, s2}
 
-						if self.menuUseCullFace == 0
-						or (self.menuUseCullFace == 1 and curl > 0)
-						or (self.menuUseCUllFace == 2 and curl < 0)
-						then -- skip edges on tris pointing away from the camera, maybe
+					if self.menuUseCullFace == 0
+					or (self.menuUseCullFace == 1 and curl > 0)
+					or (self.menuUseCUllFace == 2 and curl < 0)
+					then -- skip edges on tris pointing away from the camera, maybe
 
-							for j=0,2 do
-								local ii1 = i+j
-								local ii2 = i+((j+1)%3)
-								local sj1 = s[1+j]
-								local sj2 = s[1+((j+1)%3)]
-								-- line segment from edge v1 to v2 in screen space
-								local sd = sj2 - sj1
-								local sdlen = sd:length()
-								if sdlen > .1 then
-									local nsd = sd / sdlen
-									-- line segment from start of edge to mouse
-									local md = mouseUL - sj1
-									local mouseToV1LenSq = md:lenSq()
-									local mouseToV2LenSq = (mouseUL - sj2):lenSq()
-									-- mouse-delta dot normalized-segment-delta = how far along s1->s2 that the nearest point to the mouse-coordinates is
-									-- if this is outside [0,sdlen] then clamp it to that
-									local param = md:dot(nsd)
-									param = math.clamp(param, 0, sdlen)
-									local mousePtOnSeg = sj1 + nsd * param
-									local mousePtToMouseLenSq = (mousePtOnSeg - mouseUL):lenSq()
-									local distSq = math.min(mouseToV1LenSq, mouseToV2LenSq, mousePtToMouseLenSq)
-									if distSq < bestDistSq then
-										bestEdges = table{vec2i(table{ii1, ii2}:sort():unpack())}
-										bestDistSq = distSq
-									end
+						for j=0,2 do
+							local ii1 = i+j
+							local ii2 = i+((j+1)%3)
+							local sj1 = s[1+j]
+							local sj2 = s[1+((j+1)%3)]
+							-- line segment from edge v1 to v2 in screen space
+							local sd = sj2 - sj1
+							local sdlen = sd:length()
+							if sdlen > .1 then
+								local nsd = sd / sdlen
+								-- line segment from start of edge to mouse
+								local md = mouseUL - sj1
+								local mouseToV1LenSq = md:lenSq()
+								local mouseToV2LenSq = (mouseUL - sj2):lenSq()
+								-- mouse-delta dot normalized-segment-delta = how far along s1->s2 that the nearest point to the mouse-coordinates is
+								-- if this is outside [0,sdlen] then clamp it to that
+								local param = md:dot(nsd)
+								param = math.clamp(param, 0, sdlen)
+								local mousePtOnSeg = sj1 + nsd * param
+								local mousePtToMouseLenSq = (mousePtOnSeg - mouseUL):lenSq()
+								local distSq = math.min(mouseToV1LenSq, mouseToV2LenSq, mousePtToMouseLenSq)
+								if distSq < bestDistSq then
+									bestEdges = table{vec2i(table{ii1, ii2}:sort():unpack())}
+									bestDistSq = distSq
 								end
 							end
 						end
 					end
-					if bestEdges then
-						self.mouseoverEdges = bestEdges
-					end
-				elseif self.meshEditForm == 'tris' then
-					-- find the best tri, toggle its selection if not selected
-					local bestDist = math.huge
-					local bestTri
-					local mousePos = orbit.pos * voxelVertexScale_x2
-					local mouseDir = fwd
-						+ orbit.angle:xAxis() * (mouseX - 128) / 128
-						- orbit.angle:yAxis() * (mouseY - 128) / 128
-					for i=0,self:getNumIndexes()-1,3 do
-						local i0 = self:getIndex(i)
-						local i1 = self:getIndex(i + 1)
-						local i2 = self:getIndex(i + 2)
-						local v0 = vtxs + i0
-						local v1 = vtxs + i1
-						local v2 = vtxs + i2
-						local p0 = vec3d(v0.x, v0.y, v0.z)
-						local p1 = vec3d(v1.x, v1.y, v1.z)
-						local p2 = vec3d(v2.x, v2.y, v2.z)
-						local pc = (p0 + p1 + p2) / 3
-						local normal = (p2 - p1):cross(p1 - p0)
-						local curl = mouseDir:dot(normal)
-						-- skip edges on tris pointing away from the camera, maybe
-						-- test det = half of area in pixels to skip degen cases where tri is a line
-						if self.menuUseCullFace == 0
-						or (self.menuUseCullFace == 1 and curl > .01)
-						or (self.menuUseCullFace == 2 and curl < -.01)
-						then
-							-- find mouse screen coords on tri barycenter screen coords
-							-- project to tri
-
-							--[[
-							plane = {x | (x - pc) dot normal = 0}
-							mouseRay = {t > 0 | mousePos + mouseDir * t}
-							plane U mouseRay = {t | (mousePos + mouseDir * t - pc) dot normal = 0}
-							(mousePos + mouseDir * t - pc) dot normal = 0
-							(mousePos - pc) dot normal + (mouseDir dot normal) * t = 0
-							t = -(mousePos - pc) dot normal / (mouseDir dot normal)
-							--]]
-							local ptMouseDist = normal:dot(pc - mousePos) / normal:dot(mouseDir)
-							local mouseOnTriPlane = mousePos + mouseDir * ptMouseDist
-
-							local allInside = true
-							local allOutside = true
-							local ps = {p0, p1, p2}
-							for j=0,2 do
-								local pi = ps[1+j]
-								local pj = ps[1+(j+1)%3]
-								local dp = pj - pi
-								local curl = normal:dot(dp:cross(mouseOnTriPlane - pi))
-								-- idk which is which, i guess cull face influences it
-								allInside = allInside and curl > 0
-								allOutside = allOutside and curl < 0
-							end
-
-							if allInside or allOutside then
-								if ptMouseDist < bestDist then
-									bestTri = i/3
-									bestDist = ptMouseDist
-								end
-							end
-						end
-					end
-					if bestTri then
-						self.mouseoverTris = {[bestTri] = true}
-					end
-				else
-					error'here'
 				end
+				if bestEdges then
+					self.mouseoverEdges = bestEdges
+				end
+			elseif self.meshEditForm == 'tris' then
+				-- find the best tri, toggle its selection if not selected
+				local bestDist = math.huge
+				local bestTri
+				local mousePos = orbit.pos * voxelVertexScale_x2
+				local mouseDir = fwd
+					+ orbit.angle:xAxis() * (mouseX - 128) / 128
+					- orbit.angle:yAxis() * (mouseY - 128) / 128
+				for i=0,self:getNumIndexes()-1,3 do
+					local i0 = self:getIndex(i)
+					local i1 = self:getIndex(i + 1)
+					local i2 = self:getIndex(i + 2)
+					local v0 = vtxs + i0
+					local v1 = vtxs + i1
+					local v2 = vtxs + i2
+					local p0 = vec3d(v0.x, v0.y, v0.z)
+					local p1 = vec3d(v1.x, v1.y, v1.z)
+					local p2 = vec3d(v2.x, v2.y, v2.z)
+					local pc = (p0 + p1 + p2) / 3
+					local normal = (p2 - p1):cross(p1 - p0)
+					local curl = mouseDir:dot(normal)
+					-- skip edges on tris pointing away from the camera, maybe
+					-- test det = half of area in pixels to skip degen cases where tri is a line
+					if self.menuUseCullFace == 0
+					or (self.menuUseCullFace == 1 and curl > .01)
+					or (self.menuUseCullFace == 2 and curl < -.01)
+					then
+						-- find mouse screen coords on tri barycenter screen coords
+						-- project to tri
+
+						--[[
+						plane = {x | (x - pc) dot normal = 0}
+						mouseRay = {t > 0 | mousePos + mouseDir * t}
+						plane U mouseRay = {t | (mousePos + mouseDir * t - pc) dot normal = 0}
+						(mousePos + mouseDir * t - pc) dot normal = 0
+						(mousePos - pc) dot normal + (mouseDir dot normal) * t = 0
+						t = -(mousePos - pc) dot normal / (mouseDir dot normal)
+						--]]
+						local ptMouseDist = normal:dot(pc - mousePos) / normal:dot(mouseDir)
+						local mouseOnTriPlane = mousePos + mouseDir * ptMouseDist
+
+						local allInside = true
+						local allOutside = true
+						local ps = {p0, p1, p2}
+						for j=0,2 do
+							local pi = ps[1+j]
+							local pj = ps[1+(j+1)%3]
+							local dp = pj - pi
+							local curl = normal:dot(dp:cross(mouseOnTriPlane - pi))
+							-- idk which is which, i guess cull face influences it
+							allInside = allInside and curl > 0
+							allOutside = allOutside and curl < 0
+						end
+
+						if allInside or allOutside then
+							if ptMouseDist < bestDist then
+								bestTri = i/3
+								bestDist = ptMouseDist
+							end
+						end
+					end
+				end
+				if bestTri then
+					self.mouseoverTris = {[bestTri] = true}
+				end
+			else
+				error'here'
 			end
+		end
 
 
-			--[[
-			controls ...
-			blender-like?
-			click to toggle selection of vertex
-			then ... how to translate? press 'g'?
-				and then mousemove to translate
-				and then 'xyz' to lock axis?
-				and then push #s to input amount to translate?
+		--[[
+		controls ...
+		blender-like?
+		click to toggle selection of vertex
+		then ... how to translate? press 'g'?
+			and then mousemove to translate
+			and then 'xyz' to lock axis?
+			and then push #s to input amount to translate?
 
-			what else ...
-			vtxs:
-			- translate 'g'
-			- scale ... about COM ... 's'
-			- rotate ... along some axis? regression plane?
-			- delete (and delete all tris that use this vtx?)
-			- make fan from list of selected vtxs (how to determine order / inside / outside?)
-			edge:
-			- delete (and delete all tris that use this edge ... )
-			- split
-			- collapse (to first? second? middle?)
-			tris:
-			- delete
-			- split (between which vtx and which edge?)
-			- subdiv (center-of-face, center-of-edge)
-			- flip normal
-			- extrude
-			- extrude-and-rotate-along-axis (cylinder sweep)
-			texcoords ....
-			- translate in sheet
-			- scale in sheet
-			- rotate in sheet
-			--]]
+		what else ...
+		vtxs:
+		- translate 'g'
+		- scale ... about COM ... 's'
+		- rotate ... along some axis? regression plane?
+		- delete (and delete all tris that use this vtx?)
+		- make fan from list of selected vtxs (how to determine order / inside / outside?)
+		edge:
+		- delete (and delete all tris that use this edge ... )
+		- split
+		- collapse (to first? second? middle?)
+		tris:
+		- delete
+		- split (between which vtx and which edge?)
+		- subdiv (center-of-face, center-of-edge)
+		- flip normal
+		- extrude
+		- extrude-and-rotate-along-axis (cylinder sweep)
+		texcoords ....
+		- translate in sheet
+		- scale in sheet
+		- rotate in sheet
+		--]]
 
-			if mouseY > 8
-			and not handled
-			and app:keyp'mouse_left'
-			then
-				self.mouseLeftButtonDown = vec2d(mouseULX, mouseULY)
-			end
+		if mouseY > 8
+		and not handled
+		and app:keyp'mouse_left'
+		then
+			self.mouseLeftButtonDown = vec2d(mouseULX, mouseULY)
+		end
 
-			if mouseY > 8
-			and not handled
-			and app:keyr'mouse_left'
-			then
-				if self.meshEditMode == nil then
-					local mouseUL = vec2d(mouseULX, mouseULY)
+		if mouseY > 8
+		and not handled
+		and app:keyr'mouse_left'
+		then
+			if self.meshEditMode == nil then
+				local mouseUL = vec2d(mouseULX, mouseULY)
 
-					local selxL, selyL, selxR, selyR
-					if self.mouseLeftButtonDown then
-						selxL = math.min(mouseUL.x, self.mouseLeftButtonDown.x)
-						selyL = math.min(mouseUL.y, self.mouseLeftButtonDown.y)
-						selxR = math.max(mouseUL.x, self.mouseLeftButtonDown.x)
-						selyR = math.max(mouseUL.y, self.mouseLeftButtonDown.y)
+				local selxL, selyL, selxR, selyR
+				if self.mouseLeftButtonDown then
+					selxL = math.min(mouseUL.x, self.mouseLeftButtonDown.x)
+					selyL = math.min(mouseUL.y, self.mouseLeftButtonDown.y)
+					selxR = math.max(mouseUL.x, self.mouseLeftButtonDown.x)
+					selyR = math.max(mouseUL.y, self.mouseLeftButtonDown.y)
+				end
+
+				if self.meshEditForm == 'vertexes' then
+					if not shift then
+						self.selectedVertexIndexSet = {}
 					end
 
-					if self.meshEditForm == 'vertexes' then
-						if not shift then
-							self.selectedVertexIndexSet = {}
-						end
-
-						if self.mouseLeftButtonDown
-						and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
-						then
-							-- select all within the screen bbox
-							for i=0,numVtxs-1 do
-								local v = vtxs + i
-								local s = vec2d(trunc2(app:transform(v.x, v.y, v.z, 1)))
-								if selxL <= s.x and s.x <= selxR
-								and selyL <= s.y and s.y <= selyR
-								then
-									self.selectedVertexIndexSet[i] = true
-								end
-							end
-						else
-							-- select closest to mouse
-							for i in pairs(self.mouseoverVertexIndexSet) do
+					if self.mouseLeftButtonDown
+					and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
+					then
+						-- select all within the screen bbox
+						for i=0,numVtxs-1 do
+							local v = vtxs + i
+							local s = vec2d(trunc2(app:transform(v.x, v.y, v.z, 1)))
+							if selxL <= s.x and s.x <= selxR
+							and selyL <= s.y and s.y <= selyR
+							then
 								self.selectedVertexIndexSet[i] = true
 							end
 						end
-						self.mouseLeftButtonDown = nil	-- clear mousedown pos
-						self:refreshSelection()
-					elseif self.meshEditForm == 'edges' then
-						if not shift then
-							self.selectedVertexIndexSet = {}
-							self.selectedEdges = table()
+					else
+						-- select closest to mouse
+						for i in pairs(self.mouseoverVertexIndexSet) do
+							self.selectedVertexIndexSet[i] = true
 						end
-
-						if self.mouseLeftButtonDown
-						and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
-						then
-							-- select all within the screen bbox
-							for i=0,self:getNumIndexes()-3,3 do
-								for j=0,2 do
-									local ti1 = i + j
-									local ti2 = i+(j+1)%3
-									local i1 = self:getIndex(ti1)
-									local i2 = self:getIndex(ti2)
-									local v1 = vtxs + i1
-									local v2 = vtxs + i2
-									local s1 = vec2d(trunc2(app:transform(v1.x, v1.y, v1.z, 1)))
-									local s2 = vec2d(trunc2(app:transform(v2.x, v2.y, v2.z, 1)))
-									if selxL <= s1.x and s1.x <= selxR
-									and selyL <= s1.y and s1.y <= selyR
-									and selxL <= s2.x and s2.x <= selxR
-									and selyL <= s2.y and s2.y <= selyR
-									then
-										self.selectedEdges:insertUnique(
-											vec2i(table{ti1, ti2}:sort():unpack())
-										)
-									end
-								end
-							end
-						else
-							--self.mouseoverEdges
-							-- traverse it,
-							-- add/remove toggle its edges in self.selectedEdges
-							for _,e in ipairs(self.mouseoverEdges) do
-								local j = self.selectedEdges:find(e)
-								if j then	-- if we have then remove
-									self.selectedEdges:remove(j)
-								else		-- if we don't have then add
-									self.selectedEdges:insert(e)
-								end
-							end
-						end
-						self.mouseLeftButtonDown = nil	-- clear mousedown pos
-
-						-- now rebuild vertexes from selected edges
+					end
+					self.mouseLeftButtonDown = nil	-- clear mousedown pos
+					self:refreshSelection()
+				elseif self.meshEditForm == 'edges' then
+					if not shift then
 						self.selectedVertexIndexSet = {}
-						for _,e in ipairs(self.selectedEdges) do
-							for _,ii in ipairs{e:unpack()} do
-								local i = self:getIndex(ii)
-								self.selectedVertexIndexSet[i] = true
-							end
-						end
-						self:refreshSelection(true)	-- true = don't also rebuild selectedEdges
-					elseif self.meshEditForm == 'tris' then
-						if not shift then
-							self.selectedVertexIndexSet = {}
-							self.selectedTriIndexSet = {}
-							self.tileSel.selectedTriIndexSet = self.selectedTriIndexSet
-						end
+						self.selectedEdges = table()
+					end
 
-						if self.mouseLeftButtonDown
-						and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
-						then
-							-- select all within the screen bbox
-							for ti=0,self:getNumIndexes()-3,3 do
-								local v0 = vtxs + self:getIndex(ti)
-								local v1 = vtxs + self:getIndex(ti+1)
-								local v2 = vtxs + self:getIndex(ti+2)
-								local s0 = vec2d(trunc2(app:transform(v0.x, v0.y, v0.z, 1)))
+					if self.mouseLeftButtonDown
+					and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
+					then
+						-- select all within the screen bbox
+						for i=0,self:getNumIndexes()-3,3 do
+							for j=0,2 do
+								local ti1 = i + j
+								local ti2 = i+(j+1)%3
+								local i1 = self:getIndex(ti1)
+								local i2 = self:getIndex(ti2)
+								local v1 = vtxs + i1
+								local v2 = vtxs + i2
 								local s1 = vec2d(trunc2(app:transform(v1.x, v1.y, v1.z, 1)))
 								local s2 = vec2d(trunc2(app:transform(v2.x, v2.y, v2.z, 1)))
-								if selxL <= s0.x and s0.x <= selxR
-								and selyL <= s0.y and s0.y <= selyR
-								and selxL <= s1.x and s1.x <= selxR
+								if selxL <= s1.x and s1.x <= selxR
 								and selyL <= s1.y and s1.y <= selyR
 								and selxL <= s2.x and s2.x <= selxR
 								and selyL <= s2.y and s2.y <= selyR
 								then
-									self.selectedTriIndexSet[ti/3] = true
+									self.selectedEdges:insertUnique(
+										vec2i(table{ti1, ti2}:sort():unpack())
+									)
 								end
 							end
-
-						else
-							for ti in pairs(self.mouseoverTris) do
-								self.selectedTriIndexSet[ti] = not self.selectedTriIndexSet[ti] or nil
-							end
 						end
-
-						-- now rebuild vertexes from selected edges
-						self.selectedVertexIndexSet = {}
-						for ti in pairs(self.selectedTriIndexSet) do
-							for ii=0,2 do
-								local i = self:getIndex(3*ti+ii)
-								self.selectedVertexIndexSet[i] = true
-							end
-						end
-						self:refreshSelection(nil, true)	-- second true = don't also rebuild selectedTriIndexSet
 					else
-						error'here'
+						--self.mouseoverEdges
+						-- traverse it,
+						-- add/remove toggle its edges in self.selectedEdges
+						for _,e in ipairs(self.mouseoverEdges) do
+							local j = self.selectedEdges:find(e)
+							if j then	-- if we have then remove
+								self.selectedEdges:remove(j)
+							else		-- if we don't have then add
+								self.selectedEdges:insert(e)
+							end
+						end
 					end
+					self.mouseLeftButtonDown = nil	-- clear mousedown pos
+
+					-- now rebuild vertexes from selected edges
+					self.selectedVertexIndexSet = {}
+					for _,e in ipairs(self.selectedEdges) do
+						for _,ii in ipairs{e:unpack()} do
+							local i = self:getIndex(ii)
+							self.selectedVertexIndexSet[i] = true
+						end
+					end
+					self:refreshSelection(true)	-- true = don't also rebuild selectedEdges
+				elseif self.meshEditForm == 'tris' then
+					if not shift then
+						self.selectedVertexIndexSet = {}
+						self.selectedTriIndexSet = {}
+						self.tileSel.selectedTriIndexSet = self.selectedTriIndexSet
+					end
+
+					if self.mouseLeftButtonDown
+					and (mouseUL - self.mouseLeftButtonDown):lInfLength() > 3
+					then
+						-- select all within the screen bbox
+						for ti=0,self:getNumIndexes()-3,3 do
+							local v0 = vtxs + self:getIndex(ti)
+							local v1 = vtxs + self:getIndex(ti+1)
+							local v2 = vtxs + self:getIndex(ti+2)
+							local s0 = vec2d(trunc2(app:transform(v0.x, v0.y, v0.z, 1)))
+							local s1 = vec2d(trunc2(app:transform(v1.x, v1.y, v1.z, 1)))
+							local s2 = vec2d(trunc2(app:transform(v2.x, v2.y, v2.z, 1)))
+							if selxL <= s0.x and s0.x <= selxR
+							and selyL <= s0.y and s0.y <= selyR
+							and selxL <= s1.x and s1.x <= selxR
+							and selyL <= s1.y and s1.y <= selyR
+							and selxL <= s2.x and s2.x <= selxR
+							and selyL <= s2.y and s2.y <= selyR
+							then
+								self.selectedTriIndexSet[ti/3] = true
+							end
+						end
+
+					else
+						for ti in pairs(self.mouseoverTris) do
+							self.selectedTriIndexSet[ti] = not self.selectedTriIndexSet[ti] or nil
+						end
+					end
+
+					-- now rebuild vertexes from selected edges
+					self.selectedVertexIndexSet = {}
+					for ti in pairs(self.selectedTriIndexSet) do
+						for ii=0,2 do
+							local i = self:getIndex(3*ti+ii)
+							self.selectedVertexIndexSet[i] = true
+						end
+					end
+					self:refreshSelection(nil, true)	-- second true = don't also rebuild selectedTriIndexSet
 				else
-					-- meshEditMode is in use and we clicked?
-					-- stop moving & set the vertexes to their position
-					self.meshEditMode = nil
-					self.axisFlags = {}
-					if self:removeDegenTris() then
-						-- TODO just stop using indexes for these...
-						self.mouseoverVertexIndexSet = {}
-						self.selectedVertexIndexSet = {}
-					end
-					--return	-- don't let our mouse sets go bad or something
-					-- but I want mouse left down cleared...
+					error'here'
 				end
-				self.mouseLeftButtonDown = nil	-- clear mousedown pos
+			else
+				-- meshEditMode is in use and we clicked?
+				-- stop moving & set the vertexes to their position
+				self.meshEditMode = nil
+				self.axisFlags = {}
+				if self:removeDegenTris() then
+					-- TODO just stop using indexes for these...
+					self.mouseoverVertexIndexSet = {}
+					self.selectedVertexIndexSet = {}
+				end
+				--return	-- don't let our mouse sets go bad or something
+				-- but I want mouse left down cleared...
+			end
+			self.mouseLeftButtonDown = nil	-- clear mousedown pos
+		end
+
+		if (
+			self.meshEditMode == 'translate'
+			or self.meshEditMode == 'scale'
+			or self.meshEditMode == 'rotate'
+		)
+		and (
+			mouseULX ~= lastMouseULX
+			or mouseULY ~= lastMouseULY
+		)
+		then
+			-- inverse-transform screen-coordinates into world-coordinates
+			-- translate/scale accordingly
+
+			local sx, sy, sz
+			for i in pairs(self.selectedVertexIndexSet) do
+				if i >= 0
+				and i < numVtxs
+				then
+					local v = vtxs + i
+					sx, sy, sz = app:transform(v.x, v.y, v.z, 1)
+					break
+				end
 			end
 
-			if (
-				self.meshEditMode == 'translate'
-				or self.meshEditMode == 'scale'
-				or self.meshEditMode == 'rotate'
-			)
-			and (
-				mouseULX ~= lastMouseULX
-				or mouseULY ~= lastMouseULY
-			)
-			then
-				-- inverse-transform screen-coordinates into world-coordinates
-				-- translate/scale accordingly
+			local x1b, y1b, z1b, w1b = app:invTransform(lastMouseULX, lastMouseULY, sz or 0)
+			local invw1b = 1 / w1b
+			x1b = x1b * invw1b
+			y1b = y1b * invw1b
+			z1b = z1b * invw1b
 
-				local sx, sy, sz
-				for i in pairs(self.selectedVertexIndexSet) do
-					if i >= 0
-					and i < numVtxs
-					then
-						local v = vtxs + i
-						sx, sy, sz = app:transform(v.x, v.y, v.z, 1)
-						break
-					end
-				end
+			local x2b, y2b, z2b, w2b = app:invTransform(mouseULX, mouseULY, sz or 0)
+			local invw2b = 1 / w2b
+			x2b = x2b * invw2b
+			y2b = y2b * invw2b
+			z2b = z2b * invw2b
 
-				local x1b, y1b, z1b, w1b = app:invTransform(lastMouseULX, lastMouseULY, sz or 0)
-				local invw1b = 1 / w1b
-				x1b = x1b * invw1b
-				y1b = y1b * invw1b
-				z1b = z1b * invw1b
+			local dx = x2b - x1b
+			local dy = y2b - y1b
+			local dz = z2b - z1b
 
-				local x2b, y2b, z2b, w2b = app:invTransform(mouseULX, mouseULY, sz or 0)
-				local invw2b = 1 / w2b
-				x2b = x2b * invw2b
-				y2b = y2b * invw2b
-				z2b = z2b * invw2b
-
-				local dx = x2b - x1b
-				local dy = y2b - y1b
-				local dz = z2b - z1b
-
-				local usedx = self.axisFlags.x
-				local usedy = self.axisFlags.y
-				local usedz = self.axisFlags.z
-				-- none set == all set
-				if next(self.axisFlags) == nil then
-					usedx, usedy, usedz = true, true, true
-				end
-
-				local rotAxis
-				if self.meshEditMode == 'rotate' then
-					if usedx and usedy and usedz then
-						rotAxis = self.selRotFwdDir
-					else
-						rotAxis = self.selRotFwdDir:clone()
-						-- if you press 'r' then 'x', you expect x-axis rotations, which means ... none of the other axii ...
-						if usedx and not usedy and not usedz then
-							rotAxis:set(1,0,0)
-						elseif not usedx and usedy and not usedz then
-							rotAxis:set(0,1,0)
-						elseif not usedx and not usedy and usedz then
-							rotAxis:set(0,0,1)
-						-- push 'x' and 'y' means rotate the xy plane ...
-						elseif usedx and usedy and not usedz then
-							rotAxis.z = 0
-						elseif usedx and not usedy and usedz then
-							rotAxis.y = 0
-						elseif not usedx and usedy and usedz then
-							rotAxis.x = 0
-						end
-						rotAxis = rotAxis:normalize()
-					end
-				end
-
-				if self.meshEditMode == 'translate' then
-					if not self.editTexCoords then
-						self.totalTranslation.x = self.totalTranslation.x + dx
-						self.totalTranslation.y = self.totalTranslation.y + dy
-						self.totalTranslation.z = self.totalTranslation.z + dz
-					else
-						self.totalTranslation.x = self.totalTranslation.x - tonumber(mouseULX - lastMouseULX) / 256
-						self.totalTranslation.y = self.totalTranslation.y - tonumber(mouseULY - lastMouseULY) / 256
-					end
-				elseif self.meshEditMode == 'scale' then
-					self.totalScreenTranslate.x = self.totalScreenTranslate.x + mouseULX - lastMouseULX
-					self.totalScreenTranslate.y = self.totalScreenTranslate.y + mouseULY - lastMouseULY
-					-- TODO instead, project dx,dy,dz onto the regression plane of all selected vtxs
-					self.totalScale = 1 + .01 * self.totalScreenTranslate.x
-				elseif self.meshEditMode == 'rotate' then
-					local mouseCurrentAngle = math.round(math.deg((vec2d(mouseX, mouseY) - 128):angle()))
-					-- negative because screen coordinates are a LHS system
-					-- TODO TODO TODO make *everything* RHS and even screen-space origin in lower-left
-					self.screenRotateAngle.x = rotAxis.x
-					self.screenRotateAngle.y = rotAxis.y
-					self.screenRotateAngle.z = rotAxis.z
-					self.screenRotateAngle.w = -(mouseCurrentAngle - self.rotateMouseScreenDownAngle)
-				end
-
-				-- actually translate/rotate/scale based on the state vars
-				-- for translate, this is self.totalTranslation
-				-- for scale, this is self.totalScale
-				-- for rotate, this is self.screenRotateAngle
-				self:applyMeshEditMode()
+			local usedx = self.axisFlags.x
+			local usedy = self.axisFlags.y
+			local usedz = self.axisFlags.z
+			-- none set == all set
+			if next(self.axisFlags) == nil then
+				usedx, usedy, usedz = true, true, true
 			end
 
-			local function drawVertexSet(set, color)
-				for i in pairs(set) do
-					if i >= 0
-					and i < numVtxs
-					then
-						local v = vtxs + i
-
-						app:drawSolidLine3D(
-							v.x-1024, v.y, v.z,
-							v.x+1024, v.y, v.z,
-							color, 8, app.paletteMenuTex)
-						app:drawSolidLine3D(
-							v.x, v.y-1024, v.z,
-							v.x, v.y+1024, v.z,
-							color, 8, app.paletteMenuTex)
-						app:drawSolidLine3D(
-							v.x, v.y, v.z-1024,
-							v.x, v.y, v.z+1024,
-							color, 8, app.paletteMenuTex)
-
-						if not self.tooltip then
-							self:setTooltip(tostring(v), mouseX-8, mouseY-8, 0xfc, 0)
-						end
+			local rotAxis
+			if self.meshEditMode == 'rotate' then
+				if usedx and usedy and usedz then
+					rotAxis = self.selRotFwdDir
+				else
+					rotAxis = self.selRotFwdDir:clone()
+					-- if you press 'r' then 'x', you expect x-axis rotations, which means ... none of the other axii ...
+					if usedx and not usedy and not usedz then
+						rotAxis:set(1,0,0)
+					elseif not usedx and usedy and not usedz then
+						rotAxis:set(0,1,0)
+					elseif not usedx and not usedy and usedz then
+						rotAxis:set(0,0,1)
+					-- push 'x' and 'y' means rotate the xy plane ...
+					elseif usedx and usedy and not usedz then
+						rotAxis.z = 0
+					elseif usedx and not usedy and usedz then
+						rotAxis.y = 0
+					elseif not usedx and usedy and usedz then
+						rotAxis.x = 0
 					end
+					rotAxis = rotAxis:normalize()
 				end
 			end
-			drawVertexSet(self.mouseoverVertexIndexSet, 0x19)
-			drawVertexSet(self.selectedVertexIndexSet, 0x1a)
-
-			-- now draw edge highlights
-			-- TODO only in vertex mode show veretx highlights, and only edge mode edge hihglighs, etc?
-			for _,edge in ipairs(self.selectedEdges) do
-				local i1, i2 = edge:unpack()
-				-- then line is selected
-				-- or TODO keep track of selected-lines list as well?
-				local v1 = vtxs + self:getIndex(i1)
-				local v2 = vtxs + self:getIndex(i2)
-				app:drawSolidLine3D(
-					v1.x, v1.y, v1.z,
-					v2.x, v2.y, v2.z,
-					0x1a, 4, app.paletteMenuTex)
-			end
-			for ti in pairs(self.selectedTriIndexSet) do
-				local v0 = self:getVtxIndPtr(3*ti)
-				local v1 = self:getVtxIndPtr(3*ti+1)
-				local v2 = self:getVtxIndPtr(3*ti+2)
-				app:drawSolidTri3D(
-					v0.x, v0.y, v0.z,
-					v1.x, v1.y, v1.z,
-					v2.x, v2.y, v2.z,
-					0x1a)
-			end
-
-
-			app:triBuf_flush()
-			app:setBlendMode(pushBlend)
-			gl.glEnable(gl.GL_DEPTH_TEST)
-
-			orbit:endDraw()
-
-			local x, y = 0, 8
-			app:drawMenuText('#vtx:'..mesh3DBlob:getNumVertexes(), x, y)
-			y = y + 8
-			app:drawMenuText('#ind:'..mesh3DBlob:getNumIndexes(), x, y)
-			y = y + 8
-			app:drawMenuText('size:'..mesh3DBlob:getSize(), x, y)
-			y = y + 8
-			x = 0
-
-			if self.axisFlags.x then app:drawMenuText('x', x, y) end
-			x = x + 8
-			if self.axisFlags.y then app:drawMenuText('y', x, y) end
-			x = x + 8
-			if self.axisFlags.z then app:drawMenuText('z', x, y) end
-			y = y + 8
-			x = 0
 
 			if self.meshEditMode == 'translate' then
-				local dx, dy, dz = self.totalTranslation:map(math.round):unpack()
-				local usedx, usedy, usedz = self.axisFlags.x, self.axisFlags.y, self.axisFlags.z
-				if next(self.axisFlags) == nil then usedx, usedy, usedz = true, true, true end
-				if not usedx then dx = 0 end
-				if not usedy then dy = 0 end
-				if not usedz then dz = 0 end
 				if not self.editTexCoords then
-					app:drawMenuText('xlate='..dx..', '..dy..', '..dz, x, y)
+					self.totalTranslation.x = self.totalTranslation.x + dx
+					self.totalTranslation.y = self.totalTranslation.y + dy
+					self.totalTranslation.z = self.totalTranslation.z + dz
 				else
-					app:drawMenuText('xlate='..math.round(dx / 256)..', '..math.round(dy / 256), x, y)
+					self.totalTranslation.x = self.totalTranslation.x - tonumber(mouseULX - lastMouseULX) / 256
+					self.totalTranslation.y = self.totalTranslation.y - tonumber(mouseULY - lastMouseULY) / 256
 				end
 			elseif self.meshEditMode == 'scale' then
-				app:drawMenuText('scale='..self.totalScale, x, y)
+				self.totalScreenTranslate.x = self.totalScreenTranslate.x + mouseULX - lastMouseULX
+				self.totalScreenTranslate.y = self.totalScreenTranslate.y + mouseULY - lastMouseULY
+				-- TODO instead, project dx,dy,dz onto the regression plane of all selected vtxs
+				self.totalScale = 1 + .01 * self.totalScreenTranslate.x
 			elseif self.meshEditMode == 'rotate' then
-				app:drawMenuText('rot='..self.screenRotateAngle.w..' @ '..vec3d(trunc3(self.screenRotateAngle:unpack())), x, y)
+				local mouseCurrentAngle = math.round(math.deg((vec2d(mouseX, mouseY) - 128):angle()))
+				-- negative because screen coordinates are a LHS system
+				-- TODO TODO TODO make *everything* RHS and even screen-space origin in lower-left
+				self.screenRotateAngle.x = rotAxis.x
+				self.screenRotateAngle.y = rotAxis.y
+				self.screenRotateAngle.z = rotAxis.z
+				self.screenRotateAngle.w = -(mouseCurrentAngle - self.rotateMouseScreenDownAngle)
 			end
-			y = y + 8
+
+			-- actually translate/rotate/scale based on the state vars
+			-- for translate, this is self.totalTranslation
+			-- for scale, this is self.totalScale
+			-- for rotate, this is self.screenRotateAngle
+			self:applyMeshEditMode()
 		end
+
+		local function drawVertexSet(set, color)
+			for i in pairs(set) do
+				if i >= 0
+				and i < numVtxs
+				then
+					local v = vtxs + i
+
+					app:drawSolidLine3D(
+						v.x-1024, v.y, v.z,
+						v.x+1024, v.y, v.z,
+						color, 8, app.paletteMenuTex)
+					app:drawSolidLine3D(
+						v.x, v.y-1024, v.z,
+						v.x, v.y+1024, v.z,
+						color, 8, app.paletteMenuTex)
+					app:drawSolidLine3D(
+						v.x, v.y, v.z-1024,
+						v.x, v.y, v.z+1024,
+						color, 8, app.paletteMenuTex)
+
+					if not self.tooltip then
+						self:setTooltip(tostring(v), mouseX-8, mouseY-8, 0xfc, 0)
+					end
+				end
+			end
+		end
+		drawVertexSet(self.mouseoverVertexIndexSet, 0x19)
+		drawVertexSet(self.selectedVertexIndexSet, 0x1a)
+
+		-- now draw edge highlights
+		-- TODO only in vertex mode show veretx highlights, and only edge mode edge hihglighs, etc?
+		for _,edge in ipairs(self.selectedEdges) do
+			local i1, i2 = edge:unpack()
+			-- then line is selected
+			-- or TODO keep track of selected-lines list as well?
+			local v1 = vtxs + self:getIndex(i1)
+			local v2 = vtxs + self:getIndex(i2)
+			app:drawSolidLine3D(
+				v1.x, v1.y, v1.z,
+				v2.x, v2.y, v2.z,
+				0x1a, 4, app.paletteMenuTex)
+		end
+		for ti in pairs(self.selectedTriIndexSet) do
+			local v0 = self:getVtxIndPtr(3*ti)
+			local v1 = self:getVtxIndPtr(3*ti+1)
+			local v2 = self:getVtxIndPtr(3*ti+2)
+			app:drawSolidTri3D(
+				v0.x, v0.y, v0.z,
+				v1.x, v1.y, v1.z,
+				v2.x, v2.y, v2.z,
+				0x1a)
+		end
+
+
+		app:triBuf_flush()
+		app:setBlendMode(pushBlend)
+		gl.glEnable(gl.GL_DEPTH_TEST)
+
+		orbit:endDraw()
+
+		local x, y = 0, 8
+		app:drawMenuText('#vtx:'..mesh3DBlob:getNumVertexes(), x, y)
+		y = y + 8
+		app:drawMenuText('#ind:'..mesh3DBlob:getNumIndexes(), x, y)
+		y = y + 8
+		app:drawMenuText('size:'..mesh3DBlob:getSize(), x, y)
+		y = y + 8
+		x = 0
+
+		if self.axisFlags.x then app:drawMenuText('x', x, y) end
+		x = x + 8
+		if self.axisFlags.y then app:drawMenuText('y', x, y) end
+		x = x + 8
+		if self.axisFlags.z then app:drawMenuText('z', x, y) end
+		y = y + 8
+		x = 0
+
+		if self.meshEditMode == 'translate' then
+			local dx, dy, dz = self.totalTranslation:map(math.round):unpack()
+			local usedx, usedy, usedz = self.axisFlags.x, self.axisFlags.y, self.axisFlags.z
+			if next(self.axisFlags) == nil then usedx, usedy, usedz = true, true, true end
+			if not usedx then dx = 0 end
+			if not usedy then dy = 0 end
+			if not usedz then dz = 0 end
+			if not self.editTexCoords then
+				app:drawMenuText('xlate='..dx..', '..dy..', '..dz, x, y)
+			else
+				app:drawMenuText('xlate='..math.round(dx / 256)..', '..math.round(dy / 256), x, y)
+			end
+		elseif self.meshEditMode == 'scale' then
+			app:drawMenuText('scale='..self.totalScale, x, y)
+		elseif self.meshEditMode == 'rotate' then
+			app:drawMenuText('rot='..self.screenRotateAngle.w..' @ '..vec3d(trunc3(self.screenRotateAngle:unpack())), x, y)
+		end
+		y = y + 8
 	end
 
 	app:drawMenuText(('fwd {%.3f, %.3f, %.3f}'):format(fwd:unpack()), 0, 240)

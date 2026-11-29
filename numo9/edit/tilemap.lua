@@ -62,16 +62,15 @@ function EditTilemap:init(args)
 		end,
 	}
 
-	-- still mostly the old UI...
+	self:newUI_setup()
+	self:newUI_addEditTabs()
+
 	self.tileSel = TileSelect{
 		edit = self,
 		onSetTile = function(tileSel)
 			self:refreshTileSel()
 		end,
 	}
-
-	self:newUI_setup()
-	self:newUI_addEditTabs()
 
 	local x = 48
 	local y = 0
@@ -112,10 +111,13 @@ function EditTilemap:init(args)
 	x = x + 12
 	-- TODO add paletteIndex to map() function
 
-	self:addChild(self.tileSel:makeButton{
-		owner = self,
-		pos = {x, y},
-	})
+	local tileSelButton = self.tileSel:makeButton{
+		buttonPos = {x, y},
+	}
+	tileSelButton:addEventListener('click', function()
+		self.tileOrAutotile = 'tile'
+	end)
+	self:addChild(tileSelButton)
 	x = x + 6
 
 	self:addChild(UIButton{
@@ -676,9 +678,6 @@ function EditTilemap:update()
 				end
 			end
 		end
-
-	elseif self.tileSel:doPopup() then
-		self.tileOrAutotile = 'tile'
 	else
 		-- TODO allow drawing while picking window is open, like tic80 does?
 		-- maybe ... then i should disable the auto-close-on-select ...
