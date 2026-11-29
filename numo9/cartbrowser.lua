@@ -244,7 +244,13 @@ function CartBrowser:event(e, ...)
 				self.menuTabIndex = 0
 			end
 			local w = self.widgetForTabIndex[self.menuTabIndex]
-			if w then self.uiRoot:setFocusWidget(w) end
+			if w then
+				local UIEvent = require 'numo9.ui.event'
+				local event = UIEvent{
+					sdl = e,
+				}
+				self.uiRoot:setFocusWidget(w)
+			end
 			return true
 		end
 	end

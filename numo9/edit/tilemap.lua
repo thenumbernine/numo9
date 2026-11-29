@@ -28,6 +28,14 @@ local tilemapSize = numo9_rom.tilemapSize
 local clipMax = numo9_rom.clipMax
 
 
+-- size of the map on the screen, in tiles
+local mapSizeInTiles = vec2i(frameBufferSizeInTiles:unpack())
+
+-- TODO instead of using uiRoot and assuming the editor viewport bounds, use a widget for the editor
+local mapX = 0
+local mapY = spriteSize.y
+
+
 local uint8_t = ffi.typeof'uint8_t'
 
 
@@ -344,6 +352,265 @@ function EditTilemap:init(args)
 		end
 	end)
 
+	local function downOrMove(target, e)
+		-- if it's mousedown then continue
+		-- or if it's mousemove and left is down then continue
+		if e.type == 'mousemove'
+		and 0 == e.sdl.motion.state & sdl.SDL_BUTTON_LMASK
+		then return end
+
+		local app = self.app
+		local shift = app:key'lshift' or app:key'rshift'
+
+		local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
+		mouseX = math.floor(mouseX)
+		mouseY = math.floor(mouseY)
+		local txf, tyf = self:fbToTileCoord(mouseX, mouseY)
+		local tx, ty = math.floor(txf), math.floor(tyf)
+
+		-- size of the map on the screen, in pixels
+		local tileBits = self.draw16Sprites and 4 or 3
+		local mapSizeInPixels = vec2i(mapSizeInTiles.x << tileBits, mapSizeInTiles.y << tileBits)
+		local draw16As0or1 = self.draw16Sprites and 1 or 0
+
+		if self.drawMode == 'dropper'
+		or (self.drawMode == 'draw' and shift)
+		or (self.drawMode == 'fill' and shift)
+		then
+			if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
+			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
+			then
+				local tileSelIndex = self:gettile(tx, ty)
+				if tileSelIndex then
+					self.tileSel.pos.x = tileSelIndex % spriteSheetSizeInTiles.x
+					self.tileSel.pos.y = ((tileSelIndex - self.tileSel.pos.x) / spriteSheetSizeInTiles.x) % spriteSheetSizeInTiles.y
+					self.selPalHiOffset = 7 & (tileSelIndex >> 10)
+					self.orientation = 7 & (tileSelIndex >> 13)
+					self.tileOrAutotile = 'tile'
+					self:refreshTileSel()	-- because we're editing a member, we have to manually refresh tileSelPosTextField
+				end
+			end
+		-- TODO pen size here
+		elseif self.drawMode == 'draw' then
+			if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
+			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
+			and 0 <= tx and tx < tilemapSize.x
+			and 0 <= ty and ty < tilemapSize.y
+			then
+				if self.tileOrAutotile == 'tile' then
+					local tx0 = tx -- - math.floor(self.penSize / 2)
+					local ty0 = ty -- - math.floor(self.penSize / 2)
+					local r = self.penSize
+					local l = math.floor((r-1)/2)
+					-- hmm right now penSize is the border in tiles around the stamp
+					-- should instead penSize be the number of stamps to plot in a grid?
+					for dy=-l,-l + r-1 + math.ceil(self.tileSel.size.y / (1 << draw16As0or1))-1 do
+						-- hmm how should stamps and pensizes work together?
+						local ty = ty0 + dy
+						for dx=-l,-l + r-1 + math.ceil(self.tileSel.size.x / (1 << draw16As0or1))-1 do
+							local tx = tx0 + dx
+							self:puttile(tx, ty, dx << draw16As0or1, dy << draw16As0or1)
+						end
+					end
+				elseif self.tileOrAutotile == 'autotile' then
+					local r = self.penSize
+					local l = math.floor((r-1)/2)
+					local autotile = gameEnv and gameEnv.numo9_autotile[self.autotileSel]
+					if autotile
+					and autotile.paint
+					then
+						self.undo:pushContinuous()
+						local tile = autotile:paint(self.tilemapBlobIndex, txf, tyf)
+						if tile then
+							self:edit_tset(self.tilemapBlobIndex, tx, ty, tile)
+						end
+						--[[
+						for dy=-l,-l+r-1 do
+							for dx=-l,-l+r-1 do
+								autotile(tx, ty, dx, dy, self.tilemapBlobIndex)
+							end
+						end
+						--]]
+						-- [[
+						if autotile.change then
+							for _,ofs in ipairs{
+								{1,0},
+								{0,1},
+								{-1,0},
+								{0,-1},
+								{1,1},
+								{-1,1},
+								{-1,-1},
+								{1,-1},
+								-- more?
+							} do
+								local dx, dy = table.unpack(ofs)
+								local tile = autotile:change(self.tilemapBlobIndex, tx + dx, ty + dy)
+								if tile then
+									self:edit_tset(self.tilemapBlobIndex, tx + dx, ty + dy, tile)
+								end
+							end
+						end
+						--]]
+					end
+				end
+			elseif self.drawMode == 'fill' then
+				if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
+				and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
+				then
+					local srcTile = self:gettile(tx, ty)
+
+					local tileSelIndex = (self.tileSel.pos.x + spriteSheetSizeInTiles.x * self.tileSel.pos.y)
+						| ((7 & self.selPalHiOffset) << 10)
+						| ((7 & self.orientation) << 13)
+
+					if srcTile ~= tileSelIndex then
+						local fillstack = table()
+						self:puttile(tx, ty, 0, 0)
+						fillstack:insert{tx, ty}
+						while #fillstack > 0 do
+							local tx0, ty0 = table.unpack(fillstack:remove())
+							for _,dir in ipairs(dirs) do
+								local tx1, ty1 = tx0 + dir[1], ty0 + dir[2]
+								-- [[ constrain to entire sheet (TODO flag for this option)
+								if tx1 >= 0 and tx1 < tilemapSize.x
+								and ty1 >= 0 and ty1 < tilemapSize.y
+								--]]
+								--[[ constrain to current selection
+								if  tx1 >= self.tileSel.pos.x * spriteSize.x
+								and ty1 >= self.tileSel.pos.y * spriteSize.y
+								and tx1 < (self.tileSel.pos.x + self.tileSel.size.x) * spriteSize.x
+								and ty1 < (self.tileSel.pos.y + self.tileSel.size.y) * spriteSize.y
+								--]]
+								and self:gettile(tx1, ty1) == srcTile
+								then
+									self:puttile(tx1, ty1, 0, 0)
+									fillstack:insert{tx1, ty1}
+								end
+							end
+						end
+					end
+				end
+			elseif self.drawMode == 'select' then
+				if event.type == 'mousedown' then
+					self.tileSelDownFrac:set(txf, tyf)
+					self.tileSelDownFrac.x = math.clamp(self.tileSelDownFrac.x, 0, tilemapSize.x-epsilon)
+					self.tileSelDownFrac.y = math.clamp(self.tileSelDownFrac.y, 0, tilemapSize.y-epsilon)
+					self.tileSelDown.x = math.floor(self.tileSelDownFrac.x)
+					self.tileSelDown.y = math.floor(self.tileSelDownFrac.y)
+					self.tileSelUpFrac:set(self.tileSelDownFrac:unpack())
+					self.tileSelUp:set(self.tileSelDown:unpack())
+				elseif event.type == 'mousemove' then
+					self.tileSelUp:set(tx, ty)
+				end
+			elseif self.drawMode == 'pan' then
+				if event.type == 'mousemove' then
+					-- same as keydown event below
+					if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
+					and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
+					then
+						self.tilePanDownPos:set(mouseX, mouseY)
+						self.tilePanPressed = true
+					end
+				-- else, for mousemove, already handled in the mousemove self.tilePanPressed below
+				end
+			end
+		end
+	end
+	self.uiRoot:addEventListener('mousedown', downOrMove)
+	self.uiRoot:addEventListener('mousemove', downOrMove)
+
+	self.uiRoot.tooltip = function()
+		return self.tooltipSave
+	end
+
+	self.uiRoot:addEventListener('mousemove', function()
+		local app = self.app
+		local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
+		mouseX = math.floor(mouseX)
+		mouseY = math.floor(mouseY)
+
+		local txf, tyf = self:fbToTileCoord(mouseX, mouseY)
+		local tx = math.floor(txf)
+		local ty = math.floor(tyf)
+		self.tooltipSave = tx..','..ty
+
+		if self.tilePanPressed then
+			local tx1, ty1 = self:fbToTileCoord(mouseX, mouseY)
+			local tx0, ty0 = self:fbToTileCoord(self.tilePanDownPos:unpack())
+			-- convert mouse framebuffer pixel movement to sprite texel movement
+			local tx = tx1 - tx0
+			local ty = ty1 - ty0
+			local draw16As0or1 = self.draw16Sprites and 1 or 0
+			if tx ~= 0 or ty ~= 0 then
+				self.tilemapPanOffset.x = self.tilemapPanOffset.x - tx * (spriteSize.x << draw16As0or1)
+				self.tilemapPanOffset.y = self.tilemapPanOffset.y - ty * (spriteSize.y << draw16As0or1)
+				self.tilePanDownPos:set(mouseX, mouseY)
+			end
+		end
+	end)
+	self.uiRoot:addEventListener('keydown', function(target, e)
+		if e.sdl.key.key == sdl.SDLK_SPACE then
+			local app = self.app
+			local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
+			mouseX = math.floor(mouseX)
+			mouseY = math.floor(mouseY)
+
+			-- size of the map on the screen, in pixels
+			local tileBits = self.draw16Sprites and 4 or 3
+			local mapSizeInPixels = vec2i(mapSizeInTiles.x << tileBits, mapSizeInTiles.y << tileBits)
+
+			if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
+			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
+			then
+				self.tilePanDownPos:set(mouseX, mouseY)
+				self.tilePanPressed = true
+			end
+		end
+	end)
+	self.uiRoot:addEventListener('keyup', function(target, e)
+		if e.sdl.key.key == sdl.SDLK_SPACE then
+			self.tilePanPressed = false
+		end
+	end)
+	-- well only if we started as a 'pan' click... not as a space-press-and-drag ... hmm
+	self.uiRoot:addEventListener('mouseup', function()
+		self.tilePanPressed = false
+	end)
+
+
+
+	self.uiRoot:addEventListener('wheel', function(target, e)
+		local mouseWheelX = -e.sdl.wheel.x
+		local mouseWheelY = e.sdl.wheel.y
+
+		local function tilemapPanWheel(dx,dy)	-- dx, dy in screen coords right?
+			self.tilemapPanOffset.x = self.tilemapPanOffset.x + dx
+			self.tilemapPanOffset.y = self.tilemapPanOffset.y + dy
+		end
+
+		local app = self.app
+		local shift = app:key'lshift' or app:key'rshift'
+		if shift then
+			if mouseWheelY ~= 0 then
+				-- 128 is half 256 I guess, which is the sheet size in pixels I guess?
+				tilemapPanWheel(128 / self.scale, 128 / self.scale)
+				self.scale = self.scale * math.exp(.1 * mouseWheelY)
+				tilemapPanWheel(-128 / self.scale, -128 / self.scale)
+			end
+		else
+			if mouseWheelX ~= 0
+			or mouseWheelY ~= 0
+			then
+				local draw16As0or1 = self.draw16Sprites and 1 or 0
+				tilemapPanWheel(
+					-(spriteSize.x << draw16As0or1) * mouseWheelX,
+					-(spriteSize.y << draw16As0or1) * mouseWheelY
+				)
+			end
+		end
+	end)
+
 	require 'numo9.ui.addgetset'(self, {
 		tilemapBlobIndex = {
 			set = function(private, self, k, v)
@@ -441,24 +708,39 @@ function EditTilemap:refreshTileSel()
 	self.tileSelPosTextField.value = ('%04X'):format(tileSelIndex)
 end
 
+function EditTilemap:fbToTileCoord(cx, cy)
+	-- TODO instead of using uiRoot and assuming the editor viewport bounds, use a widget for the editor
+	local draw16As0or1 = self.draw16Sprites and 1 or 0
+	return
+		(cx - mapX) / ((spriteSize.x << draw16As0or1) * self.scale) + self.tilemapPanOffset.x / (spriteSize.x << draw16As0or1),
+		(cy - mapY) / ((spriteSize.y << draw16As0or1) * self.scale) + self.tilemapPanOffset.y / (spriteSize.y << draw16As0or1)
+end
+
+function EditTilemap:gettile(tx, ty)
+	return self.app:tget(self.tilemapBlobIndex, tx, ty)
+end
+
+-- TODO move the dx,dy out of this function ... and fix it.
+function EditTilemap:puttile(tx, ty, dx, dy)
+	local tileSelIndex = (self.tileSel.pos.x + (dx % self.tileSel.size.x) + spriteSheetSizeInTiles.x * (self.tileSel.pos.y + (dy % self.tileSel.size.y)))
+		| ((7 & self.selPalHiOffset) << 10)
+		| ((7 & self.orientation) << 13)
+
+	self.undo:pushContinuous()
+	self:edit_tset(self.tilemapBlobIndex, tx, ty, tileSelIndex)
+end
 
 function EditTilemap:update()
 	local app = self.app
 
 	self:newUI_realignChildren()
 
-	local draw16As0or1 = self.draw16Sprites and 1 or 0
-
-	local leftButtonDown = app:key'mouse_left'
-	local leftButtonRelease = app:keyr'mouse_left'
-	local leftButtonPress = app:keyp'mouse_left'
 	local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
 
 	-- hmm without this the panning starts to drift
 	-- TODO fix all this coordinate conversion stuff someday
 	mouseX = math.floor(mouseX)
 	mouseY = math.floor(mouseY)
-
 
 	local shift = app:key'lshift' or app:key'rshift'
 
@@ -470,22 +752,10 @@ function EditTilemap:update()
 
 	local tileBits = self.draw16Sprites and 4 or 3
 	local tileSize = 1 << tileBits
+	-- size of the map on the screen, in pixels
+	local mapSizeInPixels = vec2i(mapSizeInTiles.x << tileBits, mapSizeInTiles.y << tileBits)
 
 	-- draw map
-	local mapX = 0
-	local mapY = spriteSize.y
-	-- size of the map on the screen, in tiles
-	local mapSizeInTiles = vec2i(frameBufferSizeInTiles:unpack())
-	-- size of the map on the screen, in pixels
-	local mapSizeInPixels = vec2i(
-		mapSizeInTiles.x << tileBits,
-		mapSizeInTiles.y << tileBits)
-
-	local function tilemapPanWheel(dx,dy)	-- dx, dy in screen coords right?
-		self.tilemapPanOffset.x = self.tilemapPanOffset.x + dx
-		self.tilemapPanOffset.y = self.tilemapPanOffset.y + dy
-	end
-
 	--self:guiSetClipRect(mapX, mapY, mapSizeInPixels.x-1, mapSizeInPixels.y-1)
 	self:guiSetClipRect(-1000, mapY, 3000, mapSizeInPixels.y-1)
 
@@ -554,13 +824,7 @@ function EditTilemap:update()
 		)
 	end
 
-
-	local function fbToTileCoord(cx, cy)
-		return
-			(cx - mapX) / ((spriteSize.x << draw16As0or1) * self.scale) + self.tilemapPanOffset.x / (spriteSize.x << draw16As0or1),
-			(cy - mapY) / ((spriteSize.y << draw16As0or1) * self.scale) + self.tilemapPanOffset.y / (spriteSize.y << draw16As0or1)
-	end
-	local txf, tyf = fbToTileCoord(mouseX, mouseY)
+	local txf, tyf = self:fbToTileCoord(mouseX, mouseY)
 	local tx = math.floor(txf)
 	local ty = math.floor(tyf)
 
@@ -570,7 +834,6 @@ function EditTilemap:update()
 	then
 		app:drawBorderRect(tx * tileSize, ty * tileSize, tileSize, tileSize, 0x1b, nil, app.paletteMenuTex)
 	end
-
 
 	-- since when is clipMax having problems?
 	-- TODO FIXME since guiSeetClipRect uses the matrix state ...
@@ -668,6 +931,7 @@ function EditTilemap:update()
 
 				app.ram.paletteBlobIndex = pushPalBlobIndex
 
+				local leftButtonRelease = app:keyr'mouse_left'
 				if leftButtonRelease
 				and mouseX >= px and mouseX < px + pw
 				and mouseY >= py and mouseY < py + ph
@@ -677,220 +941,6 @@ function EditTilemap:update()
 					self.autotileOpen = false
 				end
 			end
-		end
-	else
-		-- TODO allow drawing while picking window is open, like tic80 does?
-		-- maybe ... then i should disable the auto-close-on-select ...
-		-- and I should also resize the pick tile area
-
-		if shift then
-			if app.ram.mouseWheel.y ~= 0 then
-				-- 128 is half 256 I guess, which is the sheet size in pixels I guess?
-				tilemapPanWheel(128 / self.scale, 128 / self.scale)
-				self.scale = self.scale * math.exp(.1 * app.ram.mouseWheel.y)
-				tilemapPanWheel(-128 / self.scale, -128 / self.scale)
-			end
-		else
-			if app.ram.mouseWheel.x ~= 0
-			or app.ram.mouseWheel.y ~= 0
-			then
-				tilemapPanWheel(
-					-(spriteSize.x << draw16As0or1) * app.ram.mouseWheel.x,
-					-(spriteSize.y << draw16As0or1) * app.ram.mouseWheel.y
-				)
-			end
-		end
-
-		local tilemapPanHandled
-		local function tilemapPanClick(press)
-			tilemapPanHandled = true
-			if press then
-				if mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
-				and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
-				then
-					self.tilePanDownPos:set(mouseX, mouseY)
-					self.tilePanPressed = true
-				end
-			else
-				if self.tilePanPressed then
-					local tx1, ty1 = fbToTileCoord(mouseX, mouseY)
-					local tx0, ty0 = fbToTileCoord(self.tilePanDownPos:unpack())
-					-- convert mouse framebuffer pixel movement to sprite texel movement
-					local tx = tx1 - tx0
-					local ty = ty1 - ty0
-					if tx ~= 0 or ty ~= 0 then
-						self.tilemapPanOffset.x = self.tilemapPanOffset.x - tx * (spriteSize.x << draw16As0or1)
-						self.tilemapPanOffset.y = self.tilemapPanOffset.y - ty * (spriteSize.y << draw16As0or1)
-						self.tilePanDownPos:set(mouseX, mouseY)
-					end
-				end
-			end
-		end
-
-		if app:key'space' then
-			tilemapPanClick(app:keyp'space')
-		end
-
-		local function gettile(tx, ty)
-			return app:tget(self.tilemapBlobIndex, tx, ty)
-		end
-
-		-- TODO move the dx,dy out of this function ... and fix it.
-		local function puttile(tx, ty, dx, dy)
-			local tileSelIndex = (self.tileSel.pos.x + (dx % self.tileSel.size.x) + spriteSheetSizeInTiles.x * (self.tileSel.pos.y + (dy % self.tileSel.size.y)))
-				| ((7 & self.selPalHiOffset) << 10)
-				| ((7 & self.orientation) << 13)
-
-			self.undo:pushContinuous()
-			self:edit_tset(self.tilemapBlobIndex, tx, ty, tileSelIndex)
-		end
-
-		-- TODO pen size here
-		if self.drawMode == 'dropper'
-		or (self.drawMode == 'draw' and shift)
-		or (self.drawMode == 'fill' and shift)
-		then
-			if leftButtonPress
-			and mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
-			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
-			then
-				local tileSelIndex = gettile(tx, ty)
-				if tileSelIndex then
-					self.tileSel.pos.x = tileSelIndex % spriteSheetSizeInTiles.x
-					self.tileSel.pos.y = ((tileSelIndex - self.tileSel.pos.x) / spriteSheetSizeInTiles.x) % spriteSheetSizeInTiles.y
-					self.selPalHiOffset = 7 & (tileSelIndex >> 10)
-					self.orientation = 7 & (tileSelIndex >> 13)
-					self.tileOrAutotile = 'tile'
-					self:refreshTileSel()	-- because we're editing a member, we have to manually refresh tileSelPosTextField
-				end
-			end
-		elseif self.drawMode == 'draw' then
-			if leftButtonDown
-			and mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
-			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
-			and 0 <= tx and tx < tilemapSize.x
-			and 0 <= ty and ty < tilemapSize.y
-			then
-				if self.tileOrAutotile == 'tile' then
-					local tx0 = tx -- - math.floor(self.penSize / 2)
-					local ty0 = ty -- - math.floor(self.penSize / 2)
-					local r = self.penSize
-					local l = math.floor((r-1)/2)
-					-- hmm right now penSize is the border in tiles around the stamp
-					-- should instead penSize be the number of stamps to plot in a grid?
-					for dy=-l,-l + r-1 + math.ceil(self.tileSel.size.y / (1 << draw16As0or1))-1 do
-						-- hmm how should stamps and pensizes work together?
-						local ty = ty0 + dy
-						for dx=-l,-l + r-1 + math.ceil(self.tileSel.size.x / (1 << draw16As0or1))-1 do
-							local tx = tx0 + dx
-							puttile(tx, ty, dx << draw16As0or1, dy << draw16As0or1)
-						end
-					end
-				elseif self.tileOrAutotile == 'autotile' then
-					local r = self.penSize
-					local l = math.floor((r-1)/2)
-					local autotile = gameEnv and gameEnv.numo9_autotile[self.autotileSel]
-					if autotile
-					and autotile.paint
-					then
-						self.undo:pushContinuous()
-						local tile = autotile:paint(self.tilemapBlobIndex, txf, tyf)
-						if tile then
-							self:edit_tset(self.tilemapBlobIndex, tx, ty, tile)
-						end
-						--[[
-						for dy=-l,-l+r-1 do
-							for dx=-l,-l+r-1 do
-								autotile(tx, ty, dx, dy, self.tilemapBlobIndex)
-							end
-						end
-						--]]
-						-- [[
-						if autotile.change then
-							for _,ofs in ipairs{
-								{1,0},
-								{0,1},
-								{-1,0},
-								{0,-1},
-								{1,1},
-								{-1,1},
-								{-1,-1},
-								{1,-1},
-								-- more?
-							} do
-								local dx, dy = table.unpack(ofs)
-								local tile = autotile:change(self.tilemapBlobIndex, tx + dx, ty + dy)
-								if tile then
-									self:edit_tset(self.tilemapBlobIndex, tx + dx, ty + dy, tile)
-								end
-							end
-						end
-						--]]
-					end
-				end
-			end
-		elseif self.drawMode == 'fill' then
-			if leftButtonDown
-			and mouseX >= mapX and mouseX < mapX + mapSizeInPixels.x
-			and mouseY >= mapY and mouseY < mapY + mapSizeInPixels.y
-			then
-				local srcTile = gettile(tx, ty)
-
-				local tileSelIndex = (self.tileSel.pos.x + spriteSheetSizeInTiles.x * self.tileSel.pos.y)
-					| ((7 & self.selPalHiOffset) << 10)
-					| ((7 & self.orientation) << 13)
-
-				if srcTile ~= tileSelIndex then
-					local fillstack = table()
-					puttile(tx, ty, 0, 0)
-					fillstack:insert{tx, ty}
-					while #fillstack > 0 do
-						local tx0, ty0 = table.unpack(fillstack:remove())
-						for _,dir in ipairs(dirs) do
-							local tx1, ty1 = tx0 + dir[1], ty0 + dir[2]
-							-- [[ constrain to entire sheet (TODO flag for this option)
-							if tx1 >= 0 and tx1 < tilemapSize.x
-							and ty1 >= 0 and ty1 < tilemapSize.y
-							--]]
-							--[[ constrain to current selection
-							if  tx1 >= self.tileSel.pos.x * spriteSize.x
-							and ty1 >= self.tileSel.pos.y * spriteSize.y
-							and tx1 < (self.tileSel.pos.x + self.tileSel.size.x) * spriteSize.x
-							and ty1 < (self.tileSel.pos.y + self.tileSel.size.y) * spriteSize.y
-							--]]
-							and gettile(tx1, ty1) == srcTile
-							then
-								puttile(tx1, ty1, 0, 0)
-								fillstack:insert{tx1, ty1}
-							end
-						end
-					end
-				end
-			end
-		elseif self.drawMode == 'select' then
-			if leftButtonPress then
-				self.tileSelDownFrac:set(txf, tyf)
-				self.tileSelDownFrac.x = math.clamp(self.tileSelDownFrac.x, 0, tilemapSize.x-epsilon)
-				self.tileSelDownFrac.y = math.clamp(self.tileSelDownFrac.y, 0, tilemapSize.y-epsilon)
-				self.tileSelDown.x = math.floor(self.tileSelDownFrac.x)
-				self.tileSelDown.y = math.floor(self.tileSelDownFrac.y)
-				self.tileSelUpFrac:set(self.tileSelDownFrac:unpack())
-				self.tileSelUp:set(self.tileSelDown:unpack())
-			elseif leftButtonDown then
-				self.tileSelUp:set(tx, ty)
-			end
-		elseif self.drawMode == 'pan' then
-			if leftButtonDown then
-				tilemapPanClick(leftButtonPress)
-			end
-		end
-
-		if not tilemapPanHandled then
-			self.tilePanPressed = false
-		end
-
-		if not self.tooltip then
-			self:setTooltip(tx..','..ty, mouseX-8, mouseY-8, 0xfc, 0)
 		end
 	end
 

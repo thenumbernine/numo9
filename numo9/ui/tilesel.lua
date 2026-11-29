@@ -52,22 +52,24 @@ function TileSelect:init(args)
 		borderColorIndex = 10,
 		zIndex = -1,
 		visibility = 'hidden',
+		tooltip = function()
+			return self.tooltip
+		end,
 		events = {
 			mousemove = function(popup, e)
-				e:preventDefault()
+				e:stopPropagation()
+
 				local app = owner.app
 				local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
 
 				local spriteX = (tonumber(e.sdl.motion.x) - popup.ssbbox.min.x) / (popup.ssbbox.max.x - popup.ssbbox.min.x) * tonumber(spriteSheetSizeInTiles.x)
 				local spriteY = (tonumber(e.sdl.motion.y) - popup.ssbbox.min.y) / (popup.ssbbox.max.y - popup.ssbbox.min.y) * tonumber(spriteSheetSizeInTiles.y)
 
+				self.tooltip = math.floor(spriteX)..','..math.floor(spriteY)
+
 				if spriteX < 0 or spriteX >= spriteSheetSizeInTiles.x
 				or spriteY < 0 or spriteY >= spriteSheetSizeInTiles.y
 				then return end
-
-				if not owner.tooltip then
-					owner:setTooltip(math.floor(spriteX)..','..math.floor(spriteY), mouseX-8, mouseY-8, 0xfc, 0)
-				end
 
 				if 0 ~= e.sdl.motion.state & sdl.SDL_BUTTON_LMASK then
 					self.posUp:set(math.floor(spriteX), math.floor(spriteY))
@@ -110,7 +112,7 @@ function TileSelect:init(args)
 				end
 			end,
 			mousedown = function(popup, e)
-				e:preventDefault()
+				e:stopPropagation()
 
 				local spriteX = (tonumber(e.sdl.motion.x) - popup.ssbbox.min.x) / (popup.ssbbox.max.x - popup.ssbbox.min.x) * tonumber(spriteSheetSizeInTiles.x)
 				local spriteY = (tonumber(e.sdl.motion.y) - popup.ssbbox.min.y) / (popup.ssbbox.max.y - popup.ssbbox.min.y) * tonumber(spriteSheetSizeInTiles.y)
@@ -129,11 +131,11 @@ function TileSelect:init(args)
 				end
 			end,
 			mouseup = function(popup, e)
-				e:preventDefault()
+				e:stopPropagation()
 				self.popup.visibility = 'hidden'
 			end,
 			wheel = function(popup, e)
-				e:preventDefault()
+				e:stopPropagation()
 				local spriteX = (tonumber(e.sdl.motion.x) - popup.ssbbox.min.x) / (popup.ssbbox.max.x - popup.ssbbox.min.x) * tonumber(spriteSheetSizeInTiles.x)
 				local spriteY = (tonumber(e.sdl.motion.y) - popup.ssbbox.min.y) / (popup.ssbbox.max.y - popup.ssbbox.min.y) * tonumber(spriteSheetSizeInTiles.y)
 				if spriteX < 0 or spriteX >= spriteSheetSizeInTiles.x
@@ -145,23 +147,25 @@ function TileSelect:init(args)
 					self.offset.y = self.offset.y + dy
 				end
 
-				local app = owner.app
+				local mouseWheelX = -e.sdl.wheel.x
+				local mouseWheelY = e.sdl.wheel.y
 
+				local app = owner.app
 				local shift = app:key'lshift' or app:key'rshift'
 				if shift then
-					if app.ram.mouseWheel.y ~= 0 then
+					if mouseWheelY ~= 0 then
 						-- 128 is half 256 I guess, which is the sheet size in pixels I guess?
 						panWheel(128 / self.scale, 128 / self.scale)
-						self.scale = self.scale * math.exp(.1 * app.ram.mouseWheel.y)
+						self.scale = self.scale * math.exp(.1 * mouseWheelY)
 						panWheel(-128 / self.scale, -128 / self.scale)
 					end
 				else
-					if app.ram.mouseWheel.x ~= 0
-					or app.ram.mouseWheel.y ~= 0
+					if mouseWheelX ~= 0
+					or mouseWheelY ~= 0
 					then
 						panWheel(
-							-spriteSize.x * app.ram.mouseWheel.x,
-							-spriteSize.y * app.ram.mouseWheel.y
+							-spriteSize.x * mouseWheelX,
+							-spriteSize.y * mouseWheelY
 						)
 					end
 				end

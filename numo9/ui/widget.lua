@@ -225,16 +225,17 @@ function UIWidget:update()
 		owner.menuTabCounter = owner.menuTabCounter + 1
 	end
 
-	for _,ch in ipairs(self.childrenInOrder) do
-		if ch.visibility ~= 'hidden' then
-			ch:update()
-		end
-	end
-
+	-- set child-most last
 	if self.isMouseOver
 	and self.tooltip
 	then
 		self.owner.tooltipSrc = self
+	end
+
+	for _,ch in ipairs(self.childrenInOrder) do
+		if ch.visibility ~= 'hidden' then
+			ch:update()
+		end
 	end
 end
 
@@ -347,9 +348,6 @@ end
 -- like focus/blur but does bubble
 function UIWidget:onFocusIn_bubbleIn(...)
 	self.selfOrChildHasFocus = true
-	if self.tooltip then
-		self.owner.tooltipSrc = self
-	end
 	self:triggerEvents('focusin', true, ...)
 end
 function UIWidget:onFocusIn(...)

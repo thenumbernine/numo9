@@ -52,15 +52,19 @@ ch.childIndexInParent = i
 		if a.zIndex == b.zIndex then return a.childIndexInParent < b.childIndexInParent end
 		return a.zIndex < b.zIndex
 	end)
-	for i=#self.allWidgetsInOrder,1,-1 do
-		self.allWidgetsInOrder[i] = nil
-	end
+	self.allWidgetsInOrder:cleari()
+	self.allWidgetsInOrder:insert(self)
 
 	-- ui draw:
 	app:setClipRect(0, 0, clipMax, clipMax)
 
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, 0, 0)
+
+	self.clipped = self:calcScreenSpaceBBox()
+if self.clipped then
+	print('!!! WARNING !!! HOW DID ROOT GET CLIPPED?')
+end
 
 	self.root = self
 
@@ -126,8 +130,9 @@ end
 this will call all hierarchy with a member functions
 	args are (self, bubbleIn=true/bubbleOut=false, event-wrapping-sdlEvent, ...)
 --]]
-function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, ...)
-	local ancestry = table()
+local ancestry = table()
+function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, e, ...)
+	ancestry:cleari()
 	while o do
 		ancestry:insert(1, o)
 		o = o.parent
@@ -137,8 +142,8 @@ function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, ...)
 	for i,o in ipairs(ancestry) do
 		local f = o[fieldBubbleIn]
 		if f then
-			-- return 'true' to stop propagation
-			if f(o, ...) then return true end
+			f(o, e, ...)
+			if e.stopPropagationValue then return end
 		end
 	end
 
@@ -147,8 +152,8 @@ function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, ...)
 		local o = ancestry[i]
 		local f = o[fieldBubbleOut]
 		if f then
-			-- return 'true' to stop propagation
-			if f(o, ...) then return true end
+			f(o, e, ...)
+			if e.stopPropagationValue then return end
 		end
 	end
 end
@@ -165,6 +170,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 
 	if sdlEvent.type == sdl.SDL_EVENT_MOUSE_MOTION then
 		if self.widgetUnderMouse then
+			event.type = 'mousemove'
 			self:bubbleCallback(self.widgetUnderMouse, 'onMouseMove_bubbleIn', 'onMouseMove', event)
 		end
 
@@ -185,6 +191,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		-- mouseenter and mouseleave do not bubble
 		if newWidgetUnderMouse ~= self.widgetUnderMouse then
 			if self.widgetUnderMouse then
+				event.type = 'mouseout'
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOut_bubbleIn', 'onMouseOut', event)
 
 				-- put this in onMouseLeave?
@@ -195,6 +202,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 			end
 			self.widgetUnderMouse = newWidgetUnderMouse
 			if self.widgetUnderMouse then
+				event.type = 'mouseover'
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOver_bubbleIn', 'onMouseOver', event)
 
 				self.widgetUnderMouse.isHovered = true
@@ -203,32 +211,39 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 				}
 
 				-- extra movement into the new event
+				event.type = 'mousemove'
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseMove_bubbleIn', 'onMouseMove', event)
 			end
 		end
 	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_BUTTON_DOWN then
+		event.type = 'mousedown'
 		self:bubbleCallback(self.widgetUnderMouse, 'onMouseDown_bubbleIn', 'onMouseDown', event)
 	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_BUTTON_UP then
 
 		if self.widgetUnderMouse
 		and self.widgetUnderMouse.mouseDownOnThis
 		then
+			event.type = 'click'
 			self:bubbleCallback(self.widgetUnderMouse, 'onClick_bubbleIn', 'onClick', event)
 
 			-- focus doesn't bubble
-			self:setFocusWidget(self.widgetUnderMouse, {sdl=sdlEvent})
+			self:setFocusWidget(self.widgetUnderMouse, event)
 		end
 
 		-- clears .mouseDownOnThis
+		event.type = 'mouseup'
 		self:bubbleCallback(self.widgetUnderMouse, 'onMouseUp_bubbleIn', 'onMouseUp', event)
 	elseif sdlEvent.type == sdl.SDL_EVENT_MOUSE_WHEEL then
+		event.type = 'wheel'
 		self:bubbleCallback(self.widgetUnderMouse, 'onWheel_bubbleIn', 'onWheel', event)
 	end
 
 	if self.activeElement then
 		if sdlEvent.type == sdl.SDL_EVENT_KEY_DOWN then
+			event.type = 'keydown'
 			self:bubbleCallback(self.activeElement, 'onKeyDown_bubbleIn', 'onKeyDown', event)
 		elseif sdlEvent.type == sdl.SDL_EVENT_KEY_UP  then
+			event.type = 'keyup'
 			self:bubbleCallback(self.activeElement, 'onKeyUp_bubbleIn', 'onKeyUp', event)
 		end
 	end
@@ -262,7 +277,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 				owner.menuTabIndex = 0
 			end
 			local w = owner.widgetForTabIndex[owner.menuTabIndex]
-			if w then owner.uiRoot:setFocusWidget(w) end
+			if w then owner.uiRoot:setFocusWidget(w, event) end
 			return true
 		end
 
@@ -285,7 +300,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 				owner.menuTabIndex = 0
 			end
 			local w = owner.widgetForTabIndex[owner.menuTabIndex]
-			if w then owner.uiRoot:setFocusWidget(w) end
+			if w then owner.uiRoot:setFocusWidget(w, event) end
 			return true
 		end
 
@@ -319,13 +334,17 @@ end
 
 -- works with the new UI scenegraph:
 -- should go in whatever root-level for the final ui design
-function UIRoot:setFocusWidget(widget, ...)
+function UIRoot:setFocusWidget(widget, event, ...)
 	-- can you re-focus the same widget?
 	if self.activeElement == widget then return end
 
+	event = event or UIEvent()
 	if self.activeElement then
-		self:bubbleCallback(self.activeElement, 'onFocusOut_bubbleIn', 'onFocusOut', ...)
-		self.activeElement:onBlur(...)
+		event.type = 'focusout'
+		self:bubbleCallback(self.activeElement, 'onFocusOut_bubbleIn', 'onFocusOut', event, ...)
+
+		event.type = 'blur'
+		self.activeElement:onBlur(event, ...)
 	end
 
 	self.activeElement = widget
@@ -354,8 +373,11 @@ function UIRoot:setFocusWidget(widget, ...)
 			end
 		end
 
-		self:bubbleCallback(self.activeElement, 'onFocusIn_bubbleIn', 'onFocusIn', ...)
-		self.activeElement:onFocus(...)
+		event.type = 'focusin'
+		self:bubbleCallback(self.activeElement, 'onFocusIn_bubbleIn', 'onFocusIn', event, ...)
+
+		event.type = 'focus'
+		self.activeElement:onFocus(event, ...)
 	end
 end
 

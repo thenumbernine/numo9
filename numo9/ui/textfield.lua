@@ -64,7 +64,8 @@ function UITextField:onKeyDown(e)
 	elseif keycode == keyCodeForName['return'] then
 		-- change is on 'commit', i.e. key 'enter' or blur
 		self:triggerEvents('change', false, e)
-		self.root:setFocusWidget(self.root)
+		-- this will mess up 'e':
+		self.root:setFocusWidget(self.root, e)
 	elseif ch then
 		self.value = self.value:sub(1, self.textFieldCursorLoc) .. string.char(ch) .. self.value:sub(self.textFieldCursorLoc+1)
 		self.textFieldCursorLoc = math.clamp(#self.value, 0, self.textFieldCursorLoc + 1)
