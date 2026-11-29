@@ -36,6 +36,10 @@ function UIMenu:update(...)
 			stretch(self.children[i])
 		end
 	end
+
+	self:addEventListener('click', function(self, e)
+		e:preventDefault()
+	end)
 end
 
 function UIMenu:onMouseOver(...)

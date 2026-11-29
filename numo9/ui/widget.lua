@@ -115,6 +115,35 @@ function UIWidget:draw()
 	end
 end
 
+-- assumes we are already translated to our transform
+-- returns 'true' if we're oob
+function UIWidget:calcScreenSpaceBBox()
+	local owner = self.owner
+	local app = owner.app
+
+	-- store screen-space pixel positions based on current matrix transforms
+	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(0, 0, 0, 1)
+	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.size.x, self.size.y, 0, 1)
+
+	if self.parent
+	and self.parent.overflow == 'hidden'
+	then
+		if self.ssbbox.max.x < self.parent.ssbbox.min.x
+		or self.ssbbox.min.x >= self.parent.ssbbox.max.x
+		or self.ssbbox.max.y < self.parent.ssbbox.min.y
+		or self.ssbbox.min.y >= self.parent.ssbbox.max.y
+		then return true end
+
+		self.ssbbox:clamp(self.parent.ssbbox)
+	end
+
+	if self.ssbbox.max.x < 0
+	or self.ssbbox.min.x >= app.width
+	or self.ssbbox.max.y < 0
+	or self.ssbbox.min.y >= app.height
+	then return true end
+end
+
 function UIWidget:drawRecurse(root)
 	-- store for later (onClick etc)
 	self.root = assert(root)
@@ -124,16 +153,16 @@ function UIWidget:drawRecurse(root)
 	local owner = self.owner
 	local app = owner.app
 
-	-- track widgets in drawn order
-	-- used for mouseenter/mouseleave detection
-	root.allWidgetsInOrder:insert(self)
-
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, -1, 0)
 
-	-- store screen-space pixel positions based on current matrix transforms
-	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(0, 0, 0, 1)
-	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.size.x, self.size.y, 0, 1)
+	self.clipped = self:calcScreenSpaceBBox()
+
+	if not self.clipped then
+		-- track widgets in drawn order
+		-- used for mouseenter/mouseleave detection
+		root.allWidgetsInOrder:insert(self)
+	end
 
 	local cx, cy, cw, ch = app:getClipRect()
 	if self.overflow == 'hidden' then

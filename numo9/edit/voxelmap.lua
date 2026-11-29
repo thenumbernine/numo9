@@ -266,6 +266,11 @@ function EditVoxelMap:init(args)
 			size = {100,40},
 			zIndex = -10,
 			-- TODO size autogen from children...
+			events = {
+				click = function(target, e)
+					e:preventDefault()
+				end,
+			},
 		}
 		self.resizePopup.visibility = 'hidden'
 		self:addChild(self.resizePopup)

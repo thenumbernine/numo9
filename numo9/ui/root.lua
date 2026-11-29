@@ -173,7 +173,10 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		local mousepos = vec2d(mx, my)
 		for i=#self.allWidgetsInOrder,1,-1 do
 			local ch = self.allWidgetsInOrder[i]
-			if ch.ssbbox:contains(mousepos) then
+			if ch.visibility ~= 'hidden'	-- hidden prevents mouseover events?
+			and not ch.clipped
+			and ch.ssbbox:contains(mousepos)
+			then
 				newWidgetUnderMouse = ch
 				break
 			end
