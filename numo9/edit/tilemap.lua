@@ -10,6 +10,7 @@ local sdl = require 'sdl'
 
 local clip = require 'numo9.clipboard'
 
+local UIWidget = require 'numo9.ui.widget'
 local UIButton = require 'numo9.ui.button'
 local UICheckbox = require 'numo9.ui.checkbox'
 local UISpinner = require 'numo9.ui.spinner'
@@ -276,7 +277,16 @@ function EditTilemap:init(args)
 	}
 	self:addChild(self.tileSelPosTextField)
 
-	self.uiRoot:addEventListener('keydown', function(root, e)
+	self.mapView = UIWidget{
+		owner = self,
+		pos = {0, spriteSize.y},
+		size = {9999, 9999},
+	}
+	function self.mapView.draw(mapView)
+	end
+	self:addChild(self.mapView)
+
+	self.mapView:addEventListener('keydown', function(mapView, e)
 		local sdlkey = e.sdl.key.key
 
 		local app = self.app
@@ -354,7 +364,7 @@ function EditTilemap:init(args)
 
 	-- TODO also need to call /refresh this when the popup window closes
 	-- as to what event gets fired, well, even a browser DOM seems confused.  mouseover does, but bubbles to parent.  mouseenter doesn't /shouldn't, because we're still in the parent.
-	local function downOrMove(uiRoot, e)
+	local function downOrMove(mapView, e)
 		-- if it's mousedown then continue
 		-- or if it's mousemove and left is down then continue
 		if e.type == 'mousemove'
@@ -379,8 +389,8 @@ function EditTilemap:init(args)
 		or (self.drawMode == 'draw' and shift)
 		or (self.drawMode == 'fill' and shift)
 		then
-			if mouseX >= uiRoot.pos.x and mouseX < uiRoot.pos.x + uiRoot.size.x
-			and mouseY >= uiRoot.pos.y and mouseY < uiRoot.pos.y + uiRoot.size.y
+			if mouseX >= mapView.ssbbox.min.x and mouseX < mapView.ssbbox.max.x
+			and mouseY >= mapView.ssbbox.min.y and mouseY < mapView.ssbbox.max.y
 			then
 				local tileSelIndex = self:gettile(tx, ty)
 				if tileSelIndex then
@@ -395,8 +405,8 @@ function EditTilemap:init(args)
 			end
 		-- TODO pen size here
 		elseif self.drawMode == 'draw' then
-			if mouseX >= uiRoot.pos.x and mouseX < uiRoot.pos.x + uiRoot.size.x
-			and mouseY >= uiRoot.pos.y and mouseY < uiRoot.pos.y + uiRoot.size.y
+			if mouseX >= mapView.ssbbox.min.x and mouseX < mapView.ssbbox.max.x
+			and mouseY >= mapView.ssbbox.min.y and mouseY < mapView.ssbbox.max.y
 			and 0 <= tx and tx < tilemapSize.x
 			and 0 <= ty and ty < tilemapSize.y
 			then
@@ -459,8 +469,8 @@ function EditTilemap:init(args)
 					end
 				end
 			elseif self.drawMode == 'fill' then
-				if mouseX >= uiRoot.pos.x and mouseX < uiRoot.pos.x + uiRoot.size.x
-				and mouseY >= uiRoot.pos.y and mouseY < uiRoot.pos.y + uiRoot.size.y
+				if mouseX >= mapView.ssbbox.min.x and mouseX < mapView.ssbbox.max.x
+				and mouseY >= mapView.ssbbox.min.y and mouseY < mapView.ssbbox.max.y
 				then
 					local srcTile = self:gettile(tx, ty)
 
@@ -510,8 +520,8 @@ function EditTilemap:init(args)
 			elseif self.drawMode == 'pan' then
 				if event.type == 'mousemove' then
 					-- same as keydown event below
-					if mouseX >= uiRoot.pos.x and mouseX < uiRoot.pos.x + uiRoot.size.x
-					and mouseY >= uiRoot.pos.y and mouseY < uiRoot.pos.y + uiRoot.size.y
+					if mouseX >= mapView.ssbbox.min.x and mouseX < mapView.ssbbox.max.x
+					and mouseY >= mapView.ssbbox.min.y and mouseY < mapView.ssbbox.max.y
 					then
 						self.tilePanDownPos:set(mouseX, mouseY)
 						self.tilePanPressed = true
@@ -521,14 +531,14 @@ function EditTilemap:init(args)
 			end
 		end
 	end
-	self.uiRoot:addEventListener('mousedown', downOrMove)
-	self.uiRoot:addEventListener('mousemove', downOrMove)
+	self.mapView:addEventListener('mousedown', downOrMove)
+	self.mapView:addEventListener('mousemove', downOrMove)
 
-	self.uiRoot.tooltip = function()
+	self.mapView.tooltip = function()
 		return self.tooltipSave
 	end
 
-	self.uiRoot:addEventListener('mousemove', function()
+	self.mapView:addEventListener('mousemove', function()
 		local app = self.app
 		local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
 		mouseX = math.floor(mouseX)
@@ -553,7 +563,7 @@ function EditTilemap:init(args)
 			end
 		end
 	end)
-	self.uiRoot:addEventListener('keydown', function(uiRoot, e)
+	self.mapView:addEventListener('keydown', function(mapView, e)
 		if e.sdl.key.key == sdl.SDLK_SPACE then
 			local app = self.app
 			local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
@@ -564,27 +574,27 @@ function EditTilemap:init(args)
 			local tileBits = self.draw16Sprites and 4 or 3
 			local mapSizeInPixels = vec2i(mapSizeInTiles.x << tileBits, mapSizeInTiles.y << tileBits)
 
-			if mouseX >= uiRoot.pos.x and mouseX < uiRoot.pos.x + uiRoot.size.x
-			and mouseY >= uiRoot.pos.y and mouseY < uiRoot.pos.y + uiRoot.size.y
+			if mouseX >= mapView.ssbbox.min.x and mouseX < mapView.ssbbox.max.x
+			and mouseY >= mapView.ssbbox.min.y and mouseY < mapView.ssbbox.max.y
 			then
 				self.tilePanDownPos:set(mouseX, mouseY)
 				self.tilePanPressed = true
 			end
 		end
 	end)
-	self.uiRoot:addEventListener('keyup', function(uiRoot, e)
+	self.mapView:addEventListener('keyup', function(mapView, e)
 		if e.sdl.key.key == sdl.SDLK_SPACE then
 			self.tilePanPressed = false
 		end
 	end)
 	-- well only if we started as a 'pan' click... not as a space-press-and-drag ... hmm
-	self.uiRoot:addEventListener('mouseup', function()
+	self.mapView:addEventListener('mouseup', function()
 		self.tilePanPressed = false
 	end)
 
 
 
-	self.uiRoot:addEventListener('wheel', function(uiRoot, e)
+	self.mapView:addEventListener('wheel', function(mapView, e)
 		local mouseWheelX = -e.sdl.wheel.x
 		local mouseWheelY = e.sdl.wheel.y
 
@@ -739,6 +749,10 @@ function EditTilemap:update()
 
 	self:newUI_realignChildren()
 
+	self.mapView.pos:set(0, spriteSize.y)
+	self.mapView.size:set(self.mapView.parent.size)
+	self.mapView.size.y = self.mapView.size.y - spriteSize.y
+
 	local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
 
 	-- hmm without this the panning starts to drift
@@ -746,11 +760,7 @@ function EditTilemap:update()
 	mouseX = math.floor(mouseX)
 	mouseY = math.floor(mouseY)
 
-	local shift = app:key'lshift' or app:key'rshift'
-
 	EditTilemap.super.update(self)
-
-	local tilemapRAM = app.blobs.tilemap[self.tilemapBlobIndex+1].ramgpu
 
 	local tileBits = self.draw16Sprites and 4 or 3
 	local tileSize = 1 << tileBits
@@ -793,7 +803,6 @@ function EditTilemap:update()
 	)
 	app.ram.paletteBlobIndex = pushPalBlobIndex
 
---self:setTooltip(self.tilemapPanOffset..' x'..self.scale, mouseX-8, mouseY-8, 0xfc, 0)
 	if self.drawGrid then
 		local step = self.gridSpacing << tileBits
 		local gx = math.floor(self.tilemapPanOffset.x / step) * step
