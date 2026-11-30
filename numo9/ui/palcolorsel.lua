@@ -1,6 +1,7 @@
 local assert = require 'ext.assert'
 local class = require 'ext.class'
 local math = require 'ext.math'
+local Quantize = require 'image.quantize_mediancut'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIButton = require 'numo9.ui.button'
@@ -20,6 +21,7 @@ function PalColorSel:init(args)
 	self.setcolor = assert.index(args, 'setcolor')
 	self.getoffset = assert.index(args, 'getoffset')
 	self.setoffset = assert.index(args, 'setoffset')
+	self.getSheetBlobIndex = args.getSheetBlobIndex	-- optional, not used by voxcolormap
 
 	self.log2PalBits = 3	-- showing an 1<<3 == 8bpp image: 0-3
 
@@ -27,7 +29,7 @@ function PalColorSel:init(args)
 		owner = owner,
 		pos = {0, 16},
 		size = {128, 128 + 16},
-		zIndex = 10,
+		zIndex = 5,
 		visibility = 'hidden',
 	}
 	self.popup = popup
@@ -67,6 +69,7 @@ function PalColorSel:refreshPopupChildren()
 		owner = owner,
 		pos = {28, 0},
 		width = 15,
+		value = tostring(self.getcolor()),
 		tooltip = function()
 			return 'sel color='..self.getcolor()
 		end,
@@ -112,7 +115,22 @@ function PalColorSel:refreshPopupChildren()
 				8 * (16 / palBlocksHigh),
 			},
 			tooltip = function(colorButton)
-				return tostring((colorButton.colorIndex + self.getoffset()) & 0xff)
+				local colorIndex = (colorButton.colorIndex + self.getoffset()) & 0xff
+				local s = tostring(colorIndex)
+
+				-- histogram info ... TODO when to recalculate it ...
+				if not self.hist
+				and self.getSheetBlobIndex
+				then
+					local app = owner.app
+					local sheetRAM = app.blobs.sheet[self.getSheetBlobIndex()+1].ramgpu
+					self.hist = Quantize.buildHistogram(sheetRAM.image)
+				end
+				if self.hist then
+					s = s ..' x'..(self.hist[string.char(colorIndex)] or 0)
+				end
+
+				return s
 			end,
 			events = {
 				mousedown = function(colorButton, e)

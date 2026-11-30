@@ -10,7 +10,6 @@ local vec2d = require 'vec-ffi.vec2d'
 local vec2i = require 'vec-ffi.vec2i'
 require 'ffi.req' 'c.string'	-- memcmp
 local Image = require 'image'
-local Quantize = require 'image.quantize_mediancut'
 local gl = require 'gl'
 local sdl = require 'sdl'
 
@@ -105,6 +104,7 @@ function EditSheet:init(args)
 		setcolor = function(value) self.selColorIndex = value end,
 		getoffset = function() return self.paletteOffset end,
 		setoffset = function(value) self.paletteOffset = value end,
+		getSheetBlobIndex = function() return self.sheetBlobIndex end,
 	}
 
 	-- hflip, vflip, hrot, vrot
@@ -626,7 +626,7 @@ function EditSheet:init(args)
 							self:edit_poke(currentSheetAddr + i + sheetRAM.image.width * j, self.paletteOffset)
 						end
 					end
-					self.hist = nil	-- invalidate histogram
+					self.palColorSel.hist = nil	-- invalidate histogram
 				end
 			elseif sdlkey == sdl.SDLK_V then
 				-- how about allowing over-paste?  same with over-draw., how about a flag to allow it or not?
@@ -725,7 +725,7 @@ function EditSheet:init(args)
 							end
 						end
 					end
-					self.hist = nil
+					self.palColorSel.hist = nil
 				end
 			elseif sdlkey == sdl.SDLK_Z then
 				self:popUndo(shift)
@@ -950,7 +950,7 @@ function EditSheet:putpixel(tx,ty, putValue)
 	local addr = currentSheetAddr + texelIndex
 	local value = (~mask & app:peek(addr)) | (mask & ((putValue - self.paletteOffset) << self.spriteBit))
 	self:edit_poke(addr, value)
-	self.hist = nil	-- invalidate histogram
+	self.palColorSel.hist = nil	-- invalidate histogram
 
 	-- TODO wait does edit_poke write to the blob?
 	-- it has to right?
@@ -1386,18 +1386,6 @@ function EditSheet:update()
 						self.isPaletteSwapping = false
 					end
 					self.selColorIndex = paletteIndex
-				else
-					-- histogram info ... TODO when to recalculate it ...
-					if not self.hist then
-						self.hist = Quantize.buildHistogram(sheetRAM.image)
-					end
-					self:setTooltip(
-						tostring(self.hist[string.char(paletteIndex)] or 0),
-						mouseX - 12,
-						mouseY - 12,
-						12,
-						6
-					)
 				end
 			end
 		end
