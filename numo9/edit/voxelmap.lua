@@ -209,14 +209,14 @@ function EditVoxelMap:init(args)
 					end,
 					events = {
 						mousedown = function(meshButton, e)
-							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+							if e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
 								local thisTime = timer.getTime()
 								local doubleClickThreshold = 1	-- seconds
 								if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
 									doubleClick = true
 								end
 								self.mousePickLastClickTime = thisTime
-							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+							elseif e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
 								--if doubleClick then-- TODO fix double click
 								popup.visibility = 'hidden'
 
@@ -1183,7 +1183,6 @@ function EditVoxelMap:init(args)
 		},
 	}
 	self.mapView:addEventListener('mousemove', function(mapView, e)
-		--self.meshPickOrbit:handleMouseMove()
 		self.orbit:handleMouseMove()
 		e:stopPropagation()
 	end)
