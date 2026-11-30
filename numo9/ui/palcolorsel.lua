@@ -14,7 +14,7 @@ local numo9_rom = require 'numo9.rom'
 local spriteSheetSize = numo9_rom.spriteSheetSize
 
 -- what y in the palette popup do the color buttons start at?
-local y0 = 48
+local y0 = 40
 
 local PalColorSel = class()
 
@@ -186,6 +186,7 @@ function PalColorSel:refreshPopupChildren()
 					owner.undo:pushContinuous()
 
 					local selColorValue = self:getPaletteSelIndexColor()
+					if not selColorValue then return end
 					local mask = 0x1f << info.shift
 					selColorValue = ((result << info.shift) & mask) | (selColorValue & ~mask)
 					self:setPaletteSelIndexColor(selColorValue)
@@ -199,6 +200,7 @@ function PalColorSel:refreshPopupChildren()
 			setValue = function(dx)
 				owner.undo:pushContinuous()
 				local selColorValue = self:getPaletteSelIndexColor()
+				if not selColorValue then return end
 				local mask = 0x1f << info.shift
 				selColorValue = ((selColorValue + (dx << info.shift)) & mask) | (selColorValue & ~mask)
 				self:setPaletteSelIndexColor(selColorValue)
@@ -212,12 +214,14 @@ function PalColorSel:refreshPopupChildren()
 		text = 'A',
 		isset = function()
 			local selColorValue = self:getPaletteSelIndexColor()
+			if not selColorValue then return end
 			local alpha = 0 ~= selColorValue & 0x8000
 			return alpha
 		end,
 		events = {
 			click = function()
 				local selColorValue = self:getPaletteSelIndexColor()
+				if not selColorValue then return end
 				local alpha = 0 ~= selColorValue & 0x8000
 				owner.undo:pushContinuous()
 				if alpha then	-- if it was set then clear it
@@ -321,6 +325,8 @@ function PalColorSel:refreshPopupChildren()
 		function colorButton:draw()
 			local app = owner.app
 			local paletteBlob = app.blobs.palette[palColorSel.getPaletteBlobIndex()+1]
+			if not paletteBlob then return end
+
 			local paletteRAM = paletteBlob.ramgpu
 
 			-- same as typical UIWidget.draw except custom palette blob
@@ -347,6 +353,12 @@ function PalColorSel:refreshPopupChildren()
 		end
 		popup:addChild(colorButton)
 	end
+
+	-- refresh ui....
+	-- bleh too much just to get the ui values to init properly
+	local oldcolor = self.getcolor() or -1
+	self.setcolor(oldcolor-1)
+	self.setcolor(oldcolor)
 end
 
 function PalColorSel:makeButton(args)
@@ -371,6 +383,7 @@ function PalColorSel:setPaletteSelIndexColor(selColorValue)
 	local owner = self.owner
 	local app = owner.app
 	local paletteBlob = app.blobs.palette[self.getPaletteBlobIndex()+1]
+	if not paletteBlob then return end
 	local paletteRAM = paletteBlob.ramgpu
 	local selPaletteAddr = paletteRAM.addr + (self.getcolor() << 1)
 	owner:edit_pokew(selPaletteAddr, selColorValue)
@@ -382,6 +395,7 @@ end
 function PalColorSel:getPaletteSelIndexColor()
 	local app = self.owner.app
 	local paletteBlob = app.blobs.palette[self.getPaletteBlobIndex()+1]
+	if not paletteBlob then return end
 	local paletteRAM = paletteBlob.ramgpu
 	local selPaletteAddr = paletteRAM.addr + (self.getcolor() << 1)
 	local selColorValue = app:peekw(selPaletteAddr)
@@ -391,14 +405,21 @@ end
 -- on changing C, R, G, B, A, call this to update all fields
 function PalColorSel:updateSelColorIndex()
 	local selColorValue = self:getPaletteSelIndexColor()
+	if not selColorValue then
+		self.selColorValueTextField.value = ''
+		self.selColorRedValueTextField.value = ''
+		self.selColorGreenValueTextField.value = ''
+		self.selColorBlueValueTextField.value = ''
+		self.alphaLabel.text =''
+	else
+		self.selColorValueTextField.value = ('%04X'):format(selColorValue)
+		self.selColorRedValueTextField.value = ('%02X'):format(selColorValue & 0x1f)
+		self.selColorGreenValueTextField.value = ('%02X'):format((selColorValue >> 5) & 0x1f)
+		self.selColorBlueValueTextField.value = ('%02X'):format((selColorValue >> 10) & 0x1f)
 
-	self.selColorValueTextField.value = ('%04X'):format(selColorValue)
-	self.selColorRedValueTextField.value = ('%02X'):format(selColorValue & 0x1f)
-	self.selColorGreenValueTextField.value = ('%02X'):format((selColorValue >> 5) & 0x1f)
-	self.selColorBlueValueTextField.value = ('%02X'):format((selColorValue >> 10) & 0x1f)
-
-	local alpha = selColorValue & 0x8000 ~= 0
-	self.alphaLabel.text = 'opaque' or 'clear'
+		local alpha = selColorValue & 0x8000 ~= 0
+		self.alphaLabel.text = 'opaque' or 'clear'
+	end
 end
 
 

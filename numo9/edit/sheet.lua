@@ -607,15 +607,23 @@ function EditSheet:init(args)
 		end
 	end)
 
+	-- init vars addgetset setters need
+	self.sheetBlobIndex = -1
+	self.paletteBlobIndex = -1
+	self.selColorIndex = -1
+	self.paletteOffset = -1
+
 	require 'numo9.ui.addgetset'(self, {
 		paletteBlobIndex = {
 			set = function(private, self, k, v)
+				if private[k] == v then return end
 				private[k] = v
 
 				-- on self.paletteBlobIndex change...
 				self.paletteBlobSelect.textfield.value = tostring(v)
 
 				-- also refresh the tex or something
+				self.palColorSel:updateSelColorIndex()
 			end,
 		},
 		sheetBlobIndex = {
@@ -673,6 +681,13 @@ function EditSheet:init(args)
 end
 
 function EditSheet:onCartLoad()
+	-- bleh too much just to get the ui values to init properly
+	self.sheetBlobIndex = -1
+	self.paletteBlobIndex = -1
+	self.selColorIndex = -1
+	self.paletteOffset = -1
+
+
 	self.sheetBlobIndex = 0
 	self.paletteBlobIndex = 0
 
