@@ -107,7 +107,7 @@ function EditVoxelMap:init(args)
 			owner = self,
 			pos = {64,64},	-- TODO center
 			size = {100,40},
-			zIndex = -10,
+			zIndex = 10,
 			-- TODO size autogen from children...
 			events = {
 				click = function(target, e)

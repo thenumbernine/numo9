@@ -39,6 +39,7 @@ function UIWidget:init(args)
 	-- menu-space pos and size
 	self.pos = args.pos and vec2d(args.pos) or vec2d()
 	self.size = args.size and vec2d(args.size) or vec2d()
+	self.zIndex = args.zIndex	-- just use pos.z ?
 	-- screen-space pos and size
 	self.ssbbox = box2d()
 
@@ -155,7 +156,7 @@ function UIWidget:drawRecurse(root)
 	local app = owner.app
 
 	self.modelMatPush:copy(app.ram.modelMat)
-	app:mattrans(self.pos.x, self.pos.y, -1, 0)
+	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
 	self.clipped = self:calcScreenSpaceBBox()
 
@@ -200,6 +201,9 @@ function UIWidget:drawRecurse(root)
 		self.childrenInOrder[i] = nil
 	end
 	self.childrenInOrder:sort(function(a,b)
+		if a.zIndex == b.zIndex then
+			return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
+		end
 		return a.zIndex < b.zIndex
 	end)
 

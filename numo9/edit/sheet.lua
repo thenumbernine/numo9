@@ -15,6 +15,7 @@ local gl = require 'gl'
 local sdl = require 'sdl'
 
 local clip = require 'numo9.clipboard'
+local PalColorSel = require 'numo9.ui.palcolorsel'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIButton = require 'numo9.ui.button'
@@ -97,6 +98,10 @@ function EditSheet:init(args)
 
 	self:newUI_setup()
 	self:newUI_addEditTabs()
+
+	self.palColorSel = PalColorSel{
+		owner = self,
+	}
 
 	-- hflip, vflip, hrot, vrot
 	self:addChild(UIButton{
@@ -225,6 +230,7 @@ function EditSheet:init(args)
 		valueTable = self,
 		valueKey = 'isPaletteSwapping',
 	})
+
 	-- adjust palette size
 	self:addChild(UISpinner{
 		owner = self,
@@ -385,17 +391,17 @@ function EditSheet:init(args)
 		fgColorIndex = 13,
 		bgColorIndex = -1,
 	})
-	self.paletteSelIndexTextField = UITextField{
+	self.selColorIndexTextField = UITextField{
 		owner = self,
 		pos = {16+5, 112},
 		width = 15,
 		events = {
 			change = function(target, e)
-				self.paletteSelIndex = target.value
+				self.selColorIndex = target.value
 			end,
 		},
 	}
-	self:addChild(self.paletteSelIndexTextField)
+	self:addChild(self.selColorIndexTextField)
 
 	-- edit palette entries
 	self:addChild(UILabel{
@@ -406,7 +412,7 @@ function EditSheet:init(args)
 		bgColorIndex = -1,
 	})
 
-	-- update its value on self.paletteSelIndex change
+	-- update its value on self.selColorIndex change
 	-- or on that palette index's value's change
 	self.selColorValueTextField = UITextField{
 		owner = self,
@@ -591,6 +597,10 @@ function EditSheet:init(args)
 		pos = {0, 0},
 	}
 	self:addChild(self.spriteSheetPicker)
+
+	self:addChild(self.palColorSel:makeButton{
+		buttonPos = {128, 0},
+	})
 
 	self.uiRoot:addEventListener('keydown', function(root, e)
 		local app = self.app
@@ -785,14 +795,14 @@ function EditSheet:init(args)
 				end
 			end,
 		},
-		paletteSelIndex = {
+		selColorIndex = {
 			set = function(private, self, k, v)
 				local oldvalue = private[k]
 
 				private[k] = 0xff & (tonumber(v) or private[k])
 
 				if private[k] ~= oldvalue then
-					self.paletteSelIndexTextField.value = tostring(private[k])
+					self.selColorIndexTextField.value = tostring(private[k])
 					self:updatePaletteSelIndexColor()
 				end
 			end,
@@ -862,7 +872,7 @@ function EditSheet:onCartLoad()
 	self.spritesheetEditMode = 'select'
 
 	self.spriteDrawMode = 'draw'
-	self.paletteSelIndex = 0	-- which color we are painting
+	self.selColorIndex = 0	-- which color we are painting
 	self.log2PalBits = 3	-- showing an 1<<3 == 8bpp image: 0-3
 	self.paletteOffset = 0	-- allow selecting this in another full-palette pic?
 
@@ -870,6 +880,8 @@ function EditSheet:onCartLoad()
 	self.pasteTargetNumColors = 256
 	self.penSize = 1 		-- size 1 thru 5 or so
 	-- TODO pen dropper cut copy paste pan fill circle flipHorz flipVert rotate clear
+
+	self.palColorSel:onCartLoad()
 
 	-- whether to paste transparent pixels from the clipboard image
 	self.pasteTransparent = false
@@ -911,7 +923,7 @@ function EditSheet:getPaletteSelIndexColor()
 	local app = self.app
 	local paletteBlob = app.blobs.palette[self.paletteBlobIndex+1]
 	local paletteRAM = paletteBlob.ramgpu
-	local selPaletteAddr = paletteRAM.addr + (self.paletteSelIndex << 1)
+	local selPaletteAddr = paletteRAM.addr + (self.selColorIndex << 1)
 	local selColorValue = app:peekw(selPaletteAddr)
 	return selColorValue
 end
@@ -920,7 +932,7 @@ function EditSheet:setPaletteSelIndexColor(selColorValue)
 	local app = self.app
 	local paletteBlob = app.blobs.palette[self.paletteBlobIndex+1]
 	local paletteRAM = paletteBlob.ramgpu
-	local selPaletteAddr = paletteRAM.addr + (self.paletteSelIndex << 1)
+	local selPaletteAddr = paletteRAM.addr + (self.selColorIndex << 1)
 	self:edit_pokew(selPaletteAddr, selColorValue)
 
 	-- change all C R G B A fields:
@@ -959,7 +971,7 @@ function EditSheet:putpixel(tx,ty, putValue)
 	and 0 <= ty and ty < spriteSheetSize.y)
 	then return end
 
-	putValue = putValue or self.paletteSelIndex
+	putValue = putValue or self.selColorIndex
 
 	-- TODO HERE draw a pixel to the sprite sheet ...
 	-- TODO TODO I'm gonna write to the spriteSheet.image then re-upload it
@@ -1269,7 +1281,7 @@ function EditSheet:update()
 			then
 				local c = self:getpixel(tx, ty)
 				if c then
-					self.paletteSelIndex = c + self.paletteOffset
+					self.selColorIndex = c + self.paletteOffset
 				end
 			elseif self.spriteDrawMode == 'draw' then
 				local tx0 = tx - math.floor(self.penSize / 2)
@@ -1302,7 +1314,7 @@ function EditSheet:update()
 				sheetRAM.tex:unbind()
 			elseif self.spriteDrawMode == 'fill' then
 				local srcColor = self:getpixel(tx, ty)
-				if srcColor ~= self.paletteSelIndex then
+				if srcColor ~= self.selColorIndex then
 					local fillstack = table()
 					self:putpixel(tx, ty)
 					fillstack:insert{tx, ty}
@@ -1404,7 +1416,7 @@ function EditSheet:update()
 						self.undo:pushContinuous()
 						-- TODO button for only swap in this screen
 						app:colorSwap(
-							self.paletteSelIndex, 	-- from
+							self.selColorIndex, 	-- from
 							paletteIndex, 			-- to
 							0, 0, 					-- x, y
 							spriteSheetSize.x,		-- w
@@ -1413,7 +1425,7 @@ function EditSheet:update()
 						)
 						self.isPaletteSwapping = false
 					end
-					self.paletteSelIndex = paletteIndex
+					self.selColorIndex = paletteIndex
 					self.paletteSelDown = paletteIndex
 				elseif leftButtonDown then
 					if self.paletteSelDown then
@@ -1444,7 +1456,7 @@ function EditSheet:update()
 			local paletteIndex = 0xff & (self.paletteOffset + i + palBlockWidth * j)
 			local rx = x + bw * i
 			local ry = y + bh * j
-			if self.paletteSelIndex == paletteIndex then
+			if self.selColorIndex == paletteIndex then
 				for k,selBorderColor in ipairs(selBorderColors) do
 					app:drawBorderRect(
 						rx-k,

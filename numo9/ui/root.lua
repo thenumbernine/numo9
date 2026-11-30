@@ -4,6 +4,7 @@ root-level, only should be one
 local table = require 'ext.table'
 local vec2d = require 'vec-ffi.vec2d'
 local sdl = require 'sdl'
+local gl = require 'gl'
 
 local numo9_rom = require 'numo9.rom'
 local clipMax = numo9_rom.clipMax
@@ -36,6 +37,9 @@ function UIRoot:rootUpdateAndDraw()
 
 	app:matMenuReset()
 
+	gl.glEnable(gl.GL_DEPTH_TEST)
+	gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
+
 	for i,ch in ipairs(self.children) do
 		self.childrenInOrder[i] = ch
 
@@ -49,7 +53,9 @@ ch.childIndexInParent = i
 		self.childrenInOrder[i] = nil
 	end
 	self.childrenInOrder:sort(function(a,b)
-		if a.zIndex == b.zIndex then return a.childIndexInParent < b.childIndexInParent end
+		if a.zIndex == b.zIndex then
+			return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
+		end
 		return a.zIndex < b.zIndex
 	end)
 	self.allWidgetsInOrder:cleari()
@@ -59,7 +65,7 @@ ch.childIndexInParent = i
 	app:setClipRect(0, 0, clipMax, clipMax)
 
 	self.modelMatPush:copy(app.ram.modelMat)
-	app:mattrans(self.pos.x, self.pos.y, 0, 0)
+	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
 	self.clipped = self:calcScreenSpaceBBox()
 if self.clipped then
@@ -123,6 +129,8 @@ end
 			owner:setTooltip(tooltip, mouseX + 12, mouseY - 12, 12, 6)
 		end
 	end
+
+	gl.glDisable(gl.GL_DEPTH_TEST)
 end
 
 

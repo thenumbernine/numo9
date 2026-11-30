@@ -80,7 +80,7 @@ function UIMenu:updatePopup()
 	end
 
 	self.size.y = (self.popupOpen and #self.children or 1) * spriteSize.y
-	self.zIndex = self.popupOpen and 1 or 0
+	self.zIndex = self.popupOpen and 10 or 0
 
 	-- TODO overflow:hidden
 	-- clip drawing children

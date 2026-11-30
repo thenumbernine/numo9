@@ -14,7 +14,7 @@ function PalColorSel:init(args)
 		owner = owner,
 		pos = {0, 16},
 		size = {128, 128},
-		zIndex = -10,
+		zIndex = 10,
 	}
 	for i=1,255 do
 		local x = i & 0xf
