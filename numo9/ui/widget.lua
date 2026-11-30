@@ -277,8 +277,11 @@ function UIWidget:onMouseLeave(...)
 	self:triggerEvents('mouseleave', false, ...)
 end
 
-function UIWidget:onMouseOver_bubbleIn(...)
+function UIWidget:onMouseOver_bubbleIn_setMouseOver(...)
 	self.isMouseOver = true
+end
+
+function UIWidget:onMouseOver_bubbleIn(...)
 	self:triggerEvents('mouseover', true, ...)
 end
 
@@ -286,8 +289,11 @@ function UIWidget:onMouseOver(...)
 	self:triggerEvents('mouseover', false, ...)
 end
 
-function UIWidget:onMouseOut_bubbleIn(...)
+function UIWidget:onMouseOut_bubbleIn_clearMouseOver(...)
 	self.isMouseOver = false
+end
+
+function UIWidget:onMouseOut_bubbleIn(...)
 	self:triggerEvents('mouseout', true, ...)
 end
 

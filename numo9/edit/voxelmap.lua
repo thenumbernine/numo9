@@ -198,13 +198,15 @@ function EditVoxelMap:init(args)
 				-- TODO I'm getting double-clicks always
 				-- is it because keyp doesn't get refreshed as often as menu updates do?
 				local doubleClick
-print('adding button for', popupField..':'..index)
 				local meshButton = UIWidget{
 					owner = self,
 					pos = {col * 32, row * 32},	--{col / 10 * winW, row / 10 * winW},
 					size = {32, 32}, 			--{winW / 10, winW / 10},
 					borderColorIndex = 12,
-					tooltip = popupField..':'..index,
+					--tooltip = popupField..':'..index,
+					tooltip = function()
+						return popupField..':'..index
+					end,
 					events = {
 						mousedown = function(meshButton, e)
 							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
@@ -250,6 +252,10 @@ print('adding button for', popupField..':'..index)
 				function meshButton.draw(meshButton)
 					UIWidget.draw(meshButton)
 
+					modelMatPush:copy(app.ram.modelMat)
+					viewMatPush:copy(app.ram.viewMat)
+					projMatPush:copy(app.ram.projMat)
+
 					self.meshPickVoxel.intval = self.voxCurSel.intval
 
 					local issel
@@ -273,13 +279,9 @@ print('adding button for', popupField..':'..index)
 						meshButton.ssbbox.max.y - meshButton.ssbbox.min.y
 					)
 					gl.glEnable(gl.GL_DEPTH_TEST)
-					app:clearScreen(nil, nil, true)
+					gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
 
 			--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
-
-					modelMatPush:copy(app.ram.modelMat)
-					viewMatPush:copy(app.ram.viewMat)
-					projMatPush:copy(app.ram.projMat)
 
 					-- now draw 3D views of models here
 					app:matident(0)
@@ -1180,6 +1182,11 @@ print('adding button for', popupField..':'..index)
 			mousemove = handleMapViewMouseEvent,
 		},
 	}
+	self.mapView:addEventListener('mousemove', function(mapView, e)
+		--self.meshPickOrbit:handleMouseMove()
+		self.orbit:handleMouseMove()
+		e:stopPropagation()
+	end)
 	function self.mapView.draw(mapView)
 		-- TODO move editor update drawing into here
 	end
@@ -1377,7 +1384,10 @@ function EditVoxelMap:update()
 	local mapbox = mapsize and box3d(vec3d(0,0,0), mapsize)
 	local mapboxIE = mapsize and box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
-	if self.meshPick.visibility ~= 'hidden' then
+--[[ TODO the root-offset stuff will mess this up
+	if self.meshPick.visibility ~= 'hidden'
+	or self.orientationPick.visibility ~= 'hidden'
+	then
 		-- use menu coords which are odd and determined by matMenuReset
 		-- height is 256, width is aspect ratio proportional
 		-- TODO is it this or size / min(something)?
@@ -1393,7 +1403,11 @@ function EditVoxelMap:update()
 
 		self.meshPick.pos:set(winX, winY)
 		self.meshPick.size:set(winW, winH)
+
+		self.orientationPick.pos:set(winX, winY)
+		self.orientationPick.size:set(winW, winH)
 	end
+--]]
 
 	if voxelmap then
 

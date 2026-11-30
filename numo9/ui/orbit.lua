@@ -44,7 +44,7 @@ function Orbit:beginDraw()
 	ffi.copy(self.viewMatPush, app.ram.viewMat, ffi.sizeof(self.viewMatPush))
 	ffi.copy(self.projMatPush, app.ram.projMat, ffi.sizeof(self.projMatPush))
 
-	local mouseHandled = self:handleInput()
+	--local mouseHandled = self:handleInput()
 
 	local ar = app.width / app.height
 
@@ -88,7 +88,7 @@ function Orbit:beginDraw()
 	app:mattrans(-self.pos.x, -self.pos.y, -self.pos.z, 1)
 	app:matscale(self.scale, self.scale, self.scale, 1)
 
-	return mouseHandled
+	--return mouseHandled
 end
 
 function Orbit:endDraw()

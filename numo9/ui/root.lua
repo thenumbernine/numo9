@@ -148,21 +148,25 @@ function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, e, ...)
 	end
 
 	-- bubble-in
-	for i,o in ipairs(ancestry) do
-		local f = o[fieldBubbleIn]
-		if f then
-			f(o, e, ...)
-			if e.stopPropagationValue then return end
+	if fieldBubbleIn then
+		for i,o in ipairs(ancestry) do
+			local f = o[fieldBubbleIn]
+			if f then
+				f(o, e, ...)
+				if e and e.stopPropagationValue then return end
+			end
 		end
 	end
 
 	-- bubble-out
-	for i=#ancestry,1,-1 do
-		local o = ancestry[i]
-		local f = o[fieldBubbleOut]
-		if f then
-			f(o, e, ...)
-			if e.stopPropagationValue then return end
+	if fieldBubbleOut then
+		for i=#ancestry,1,-1 do
+			local o = ancestry[i]
+			local f = o[fieldBubbleOut]
+			if f then
+				f(o, e, ...)
+				if e and e.stopPropagationValue then return end
+			end
 		end
 	end
 end
@@ -201,6 +205,10 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		if newWidgetUnderMouse ~= self.widgetUnderMouse then
 			if self.widgetUnderMouse then
 				event.type = 'mouseout'
+
+				-- i'm doing this separately so that stopPropagation doesn't stop it...
+				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOut_bubbleIn_clearMouseOver')
+
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOut_bubbleIn', 'onMouseOut', event)
 
 				-- put this in onMouseLeave?
@@ -212,6 +220,10 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 			self.widgetUnderMouse = newWidgetUnderMouse
 			if self.widgetUnderMouse then
 				event.type = 'mouseover'
+
+				-- i'm doing this separately so that stopPropagation doesn't stop it...
+				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOver_bubbleIn_setMouseOver')
+
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOver_bubbleIn', 'onMouseOver', event)
 
 				self.widgetUnderMouse.isHovered = true
