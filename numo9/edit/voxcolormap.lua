@@ -76,6 +76,7 @@ function EditVoxelMap:init(args)
 		setcolor = function(value) self.selColorIndex = value end,
 		getoffset = function() return self.paletteOffset end,
 		setoffset = function(value) self.paletteOffset = value end,
+		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
 
 	local x, y = 6*8, 0

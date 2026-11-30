@@ -105,6 +105,7 @@ function EditSheet:init(args)
 		getoffset = function() return self.paletteOffset end,
 		setoffset = function(value) self.paletteOffset = value end,
 		getSheetBlobIndex = function() return self.sheetBlobIndex end,
+		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
 
 	-- hflip, vflip, hrot, vrot
@@ -226,19 +227,11 @@ function EditSheet:init(args)
 			end,
 		},
 	})
-	self:addChild(UICheckbox{
-		owner = self,
-		text = 'X',
-		pos = {16, 128},
-		tooltip = 'pal swap',
-		valueTable = self,
-		valueKey = 'isPaletteSwapping',
-	})
 
 	-- adjust pen size
 	self:addChild(UISpinner{
 		owner = self,
-		pos = {16+48, 200},
+		pos = {32, 104},
 		tooltip = function()
 			return 'pen size='..self.penSize
 		end,
@@ -246,6 +239,8 @@ function EditSheet:init(args)
 			self.penSize = math.clamp(self.penSize + dx, 1, 5)
 		end,
 	})
+
+
 
 	-- choose spriteBit
 	self:addChild(UILabel{
@@ -364,127 +359,6 @@ function EditSheet:init(args)
 			self.spriteDrawMode = result
 		end,
 	})
-
-	-- edit palette entries
-	self:addChild(UILabel{
-		owner = self,
-		text = 'C=',
-		pos = {16, 216},
-		fgColorIndex = 13,
-		bgColorIndex = -1,
-	})
-
-	-- update its value on self.selColorIndex change
-	-- or on that palette index's value's change
-	self.selColorValueTextField = UITextField{
-		owner = self,
-		pos = {16+10, 216},
-		width = 20,
-		events = {
-			change = function(target, e)
-				local result = target.value
-				result = tonumber(result, 16)
-				if not result then return end
-
-				self.undo:pushContinuous()
-
-				self:setPaletteSelIndexColor(result)
-			end,
-		},
-	}
-	self:addChild(self.selColorValueTextField)
-
-	for _,info in ipairs{
-		{
-			letter = 'R',
-			y = 224,
-			textfield = 'selColorRedValueTextField',
-			shift = 0,
-		},
-		{
-			letter = 'G',
-			y = 224+8,
-			textfield = 'selColorGreenValueTextField',
-			shift = 5,
-		},
-		{
-			letter = 'B',
-			y = 224+16,
-			textfield = 'selColorBlueValueTextField',
-			shift = 10,
-		},
-	} do
-		self:addChild(UILabel{
-			owner = self,
-			text = info.letter..'=',
-			pos = {16, info.y},
-			fgColorIndex = 13,
-			bgColorIndex = -1,
-		})
-		self[info.textfield] = UITextField{
-			owner = self,
-			pos = {16+10, info.y},
-			width = 20,
-			events = {
-				change = function(target, e)
-					local result = target.value
-					result = tonumber(result, 16)
-					if not result then return end
-
-					self.undo:pushContinuous()
-
-					local selColorValue = self:getPaletteSelIndexColor()
-					local mask = 0x1f << info.shift
-					selColorValue = ((result << info.shift) & mask) | (selColorValue & ~mask)
-					self:setPaletteSelIndexColor(selColorValue)
-				end,
-			},
-		}
-		self:addChild(self[info.textfield])
-		self:addChild(UISpinner{
-			owner = self,
-			pos = {16+32, info.y},
-			setValue = function(dx)
-				self.undo:pushContinuous()
-				local selColorValue = self:getPaletteSelIndexColor()
-				local mask = 0x1f << info.shift
-				selColorValue = ((selColorValue + (dx << info.shift)) & mask) | (selColorValue & ~mask)
-				self:setPaletteSelIndexColor(selColorValue)
-			end,
-		})
-	end
-
-	self:addChild(UIButton{
-		owner = self,
-		pos = {16, 224+24},
-		text = 'A',
-		isset = function()
-			local selColorValue = self:getPaletteSelIndexColor()
-			local alpha = 0 ~= selColorValue & 0x8000
-			return alpha
-		end,
-		events = {
-			click = function()
-				local selColorValue = self:getPaletteSelIndexColor()
-				local alpha = 0 ~= selColorValue & 0x8000
-				self.undo:pushContinuous()
-				if alpha then	-- if it was set then clear it
-					selColorValue = selColorValue & 0x7fff
-				else	-- otherwise set it
-					selColorValue = selColorValue | 0x8000
-				end
-				self:setPaletteSelIndexColor(selColorValue)
-			end,
-		},
-	})
-
-	self.alphaLabel = UILabel{
-		owner = self,
-		pos = {16+16, 224+24},
-		fgColorIndex = 13,
-		bgColorIndex = -1,
-	}
-	self:addChild(self.alphaLabel)
 
 	self:addChild(UICheckbox{
 		owner = self,
@@ -753,7 +627,7 @@ function EditSheet:init(args)
 
 				-- refresh palette stuff too?
 				if self.paletteBlobIndex then	-- if it's been initialized...
-					self:updateSelColorIndex()
+					self.palColorSel:updateSelColorIndex()
 				end
 			end,
 		},
@@ -763,7 +637,7 @@ function EditSheet:init(args)
 				private[k] = 0xff & (tonumber(v) or private[k])
 				if private[k] ~= oldvalue then
 					self.palColorSel.selColorIndexTextField.value = tostring(private[k])
-					self:updateSelColorIndex()
+					self.palColorSel:updateSelColorIndex()
 				end
 			end,
 		},
@@ -864,41 +738,6 @@ function EditSheet:setSpriteSelDown(x, y)
 
 	self.spriteSelUp:set(self.spriteSelDown:unpack())
 end
-
--- on changing C, R, G, B, A, call this to update all fields
-function EditSheet:updateSelColorIndex()
-	local selColorValue = self:getPaletteSelIndexColor()
-
-	self.selColorValueTextField.value = ('%04X'):format(selColorValue)
-	self.selColorRedValueTextField.value = ('%02X'):format(selColorValue & 0x1f)
-	self.selColorGreenValueTextField.value = ('%02X'):format((selColorValue >> 5) & 0x1f)
-	self.selColorBlueValueTextField.value = ('%02X'):format((selColorValue >> 10) & 0x1f)
-
-	local alpha = selColorValue & 0x8000 ~= 0
-	self.alphaLabel.text = 'opaque' or 'clear'
-end
-
-function EditSheet:getPaletteSelIndexColor()
-	local app = self.app
-	local paletteBlob = app.blobs.palette[self.paletteBlobIndex+1]
-	local paletteRAM = paletteBlob.ramgpu
-	local selPaletteAddr = paletteRAM.addr + (self.selColorIndex << 1)
-	local selColorValue = app:peekw(selPaletteAddr)
-	return selColorValue
-end
-
-function EditSheet:setPaletteSelIndexColor(selColorValue)
-	local app = self.app
-	local paletteBlob = app.blobs.palette[self.paletteBlobIndex+1]
-	local paletteRAM = paletteBlob.ramgpu
-	local selPaletteAddr = paletteRAM.addr + (self.selColorIndex << 1)
-	self:edit_pokew(selPaletteAddr, selColorValue)
-
-	-- change all C R G B A fields:
-	self:updateSelColorIndex()
-end
-
-local selBorderColors = {0xfd, 0xfc}
 
 function EditSheet:getpixel(tx, ty)
 	if not (0 <= tx and tx < spriteSheetSize.x
@@ -1323,92 +1162,6 @@ function EditSheet:update()
 		self.spritePanPressed = false
 	end
 
-	-- sprite edit method
-
-	-- TODO how to draw all colors
-	-- or how many to draw ...
-	local x = 32
-	local y = 128
-	app:drawBorderRect(
-		x-1,
-		y-1,
-		w+2,
-		h+2,
-		0xd,
-		nil,
-		app.paletteMenuTex
-	)
-
-	-- log2PalBits == 3 <=> palBits == 8 <=> showing 1<<8 = 256 colors <=> showing 16 x 16 colors
-	-- log2PalBits == 2 <=> palBits == 4 <=> showing 1<<4 = 16 colors <=> showing 4 x 4 colors
-	-- log2PalBits == 1 <=> palBits == 2 <=> showing 1<<2 = 4 colors <=> showing 2 x 2 colors
-	-- log2PalBits == 0 <=> palBits == 1 <=> showing 1<<1 = 2 colors <=> showing 2 x 1 colors
-	-- means showing 1 << 8 = 256 palettes, means showing 1 << 4 = 16 per width and height
-	local palCount = 1 << (1 << self.palColorSel.log2PalBits)
-	local palBlockWidth = math.sqrt(palCount)
-	local palBlockHeight = math.ceil(palCount / palBlockWidth)
-	local bw = w / palBlockWidth
-	local bh = h / palBlockHeight
-	for j=0,palBlockHeight-1 do
-		for i=0,palBlockWidth-1 do
-			local paletteIndex = 0xff & (self.paletteOffset + i + palBlockWidth * j)
-			local rx = x + bw * i
-			local ry = y + bh * j
-
-			app:drawSolidRect(
-				rx,
-				ry,
-				bw,
-				bh,
-				paletteIndex,
-				nil,			-- borderOnly
-				nil,			-- round
-				paletteRAM.tex	-- paletteTex
-			)
-
-			if mouseX >= rx and mouseX < rx + bw
-			and mouseY >= ry and mouseY < ry + bh
-			then
-				if leftButtonPress then
-					if self.isPaletteSwapping then
-						self.undo:pushContinuous()
-						-- TODO button for only swap in this screen
-						app:colorSwap(
-							self.selColorIndex, 	-- from
-							paletteIndex, 			-- to
-							0, 0, 					-- x, y
-							spriteSheetSize.x,		-- w
-							spriteSheetSize.y-8,	-- h ... cheap trick to avoid the font row
-							self.paletteBlobIndex
-						)
-						self.isPaletteSwapping = false
-					end
-					self.selColorIndex = paletteIndex
-				end
-			end
-		end
-	end
-	for j=0,palBlockHeight-1 do
-		for i=0,palBlockWidth-1 do
-			local paletteIndex = 0xff & (self.paletteOffset + i + palBlockWidth * j)
-			local rx = x + bw * i
-			local ry = y + bh * j
-			if self.selColorIndex == paletteIndex then
-				for k,selBorderColor in ipairs(selBorderColors) do
-					app:drawBorderRect(
-						rx-k,
-						ry-k,
-						bw+2*k,
-						bh+2*k,
-						selBorderColor,
-						nil,
-						app.paletteMenuTex
-					)
-				end
-			end
-		end
-	end
-
 	self:newUI_update()
 end
 
@@ -1427,7 +1180,7 @@ function EditSheet:popUndo(redo)
 		sheetBlob.ramgpu.dirtyCPU = true
 		paletteBlob.ramgpu.dirtyCPU = true
 
-		self:updateSelColorIndex()
+		self.palColorSel:updateSelColorIndex()
 	end
 end
 
