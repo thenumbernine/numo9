@@ -208,26 +208,7 @@ function EditVoxelMap:init(args)
 						return popupField..':'..index
 					end,
 					events = {
-						mousedown = function(meshButton, e)
-							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
-								local thisTime = timer.getTime()
-								local doubleClickThreshold = 1	-- seconds
-								if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
-									doubleClick = true
-								end
-								self.mousePickLastClickTime = thisTime
-							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
-								--if doubleClick then-- TODO fix double click
-								popup.visibility = 'hidden'
-
-								app.editMode = 'mesh3d'
-								app:setMenu(app.editMesh3D)
-								-- why this doens't work? proly cuz before i had this outside the mouse region test block....
-								--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
-								app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
-							end
-						end,
-						mouseup = function(meshButton, e)
+						click = function(meshButton, e)
 							local alt = app:key'lalt' or app:key'ralt'
 							local uikey
 							if ffi.os == 'OSX' then
@@ -239,6 +220,8 @@ function EditVoxelMap:init(args)
 							if mouseHandled then return end
 
 							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+								popup.visibility = 'hidden'
+
 								if popupField == 'orientationPick' then
 									self.voxCurSel.orientation = index
 								else
@@ -246,7 +229,16 @@ function EditVoxelMap:init(args)
 								end
 
 								self:updateVoxCurSel()
+							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+								--if doubleClick then-- TODO fix double click
 								popup.visibility = 'hidden'
+
+								app.editMode = 'mesh3d'
+								app:setMenu(app.editMesh3D)
+
+								-- why this doens't work? proly cuz before i had this outside the mouse region test block....
+								--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
+								app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
 							end
 						end,
 					},
@@ -276,7 +268,7 @@ function EditVoxelMap:init(args)
 
 					gl.glViewport(
 						meshButton.ssbbox.min.x,
-						meshButton.ssbbox.min.y,
+						app.height-1 - meshButton.ssbbox.max.y,
 						meshButton.ssbbox.max.x - meshButton.ssbbox.min.x,
 						meshButton.ssbbox.max.y - meshButton.ssbbox.min.y
 					)
@@ -1247,8 +1239,6 @@ function EditVoxelMap:onCartLoad()
 	self.voxCurSel = Voxel()
 	self.voxCurSel.intval = 2
 	self:updateVoxCurSel()
-
-	self.mousePickLastClickTime = timer.getTime()
 
 	self.meshPickOrbit = Orbit(self.app)
 	self.meshPickVoxel = Voxel()
