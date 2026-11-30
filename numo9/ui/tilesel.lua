@@ -50,7 +50,7 @@ function TileSelect:init(args)
 		size = {256 - 2 * spriteSize.x, 256 - 2 * spriteSize.y},
 		bgColorIndex = 1,
 		borderColorIndex = 10,
-		zIndex = -1,
+		zIndex = 5,
 		visibility = 'hidden',
 		tooltip = function()
 			return self.tooltip

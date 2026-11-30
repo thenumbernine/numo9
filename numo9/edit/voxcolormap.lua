@@ -374,6 +374,16 @@ function EditVoxelMap:init(args)
 				self.paletteBlobSelect.textfield.value = tostring(v)
 			end,
 		},
+		selColorIndex = {
+			set = function(private, self, k, v)
+				local oldvalue = private[k]
+				private[k] = 0xff & (tonumber(v) or private[k])
+				if private[k] ~= oldvalue then
+					self.palColorSel.selColorIndexTextField.value = tostring(private[k])
+					self:updateSelColorIndex()
+				end
+			end,
+		},
 	})
 
 	self:onCartLoad()

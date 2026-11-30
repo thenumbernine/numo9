@@ -760,9 +760,7 @@ function EditSheet:init(args)
 		selColorIndex = {
 			set = function(private, self, k, v)
 				local oldvalue = private[k]
-
 				private[k] = 0xff & (tonumber(v) or private[k])
-
 				if private[k] ~= oldvalue then
 					self.palColorSel.selColorIndexTextField.value = tostring(private[k])
 					self:updateSelColorIndex()

@@ -362,8 +362,6 @@ function EditTilemap:init(args)
 		end
 	end)
 
-	-- TODO also need to call /refresh this when the popup window closes
-	-- as to what event gets fired, well, even a browser DOM seems confused.  mouseover does, but bubbles to parent.  mouseenter doesn't /shouldn't, because we're still in the parent.
 	local function downOrMove(mapView, e)
 		-- if it's mousedown then continue
 		-- or if it's mousemove and left is down then continue
@@ -625,6 +623,12 @@ function EditTilemap:init(args)
 		end
 	end)
 
+
+	-- start these off before initializing them....
+	-- make sure the value is not the initial so we trigger a change.
+	self.orientation = 0
+	self.selPalHiOffset = 0
+
 	require 'numo9.ui.addgetset'(self, {
 		tilemapBlobIndex = {
 			set = function(private, self, k, v)
@@ -644,14 +648,6 @@ function EditTilemap:init(args)
 				self.paletteBlobSelect.textfield.value = tostring(v)
 			end,
 		},
-	})
-
-	-- start these off before initializing them....
-	-- make sure the value is not the initial so we trigger a change.
-	self.orientation = 1
-	self.selPalHiOffset = 1
-
-	require 'numo9.ui.addgetset'(self, {
 		selPalHiOffset = {
 			set = function(private, self, k, v)
 				if v == private[k] then return end
@@ -666,12 +662,11 @@ function EditTilemap:init(args)
 				self:refreshTileSel()
 			end,
 		},
+
 	})
 
 	-- because the two are interdependent, i have to clear and set them one at a time ...
-	self.orientation = nil
 	self.orientation = 1
-	self.selPalHiOffset = nil
 	self.selPalHiOffset = 1
 	assert.eq(rawget(self, 'orientation'), nil)
 	assert.eq(rawget(self, 'selPalHiOffset'), nil)

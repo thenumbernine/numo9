@@ -138,9 +138,10 @@ end
 this will call all hierarchy with a member functions
 	args are (self, bubbleIn=true/bubbleOut=false, event-wrapping-sdlEvent, ...)
 --]]
-local ancestry = table()
 function UIRoot:bubbleCallback(o, fieldBubbleIn, fieldBubbleOut, e, ...)
-	ancestry:cleari()
+	local ancestry = table()
+	--ancestry:cleari()
+
 	while o do
 		ancestry:insert(1, o)
 		o = o.parent

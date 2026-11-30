@@ -11,6 +11,10 @@ return function(obj, getset)
 
 	-- defaults:
 	for k,gs in pairs(getset) do
+		-- init
+		private[k] = obj[k]
+		obj[k] = nil
+
 		gs.get = gs.get or function(private, obj, k)
 			return private[k]
 		end
