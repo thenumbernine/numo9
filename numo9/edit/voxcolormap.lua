@@ -12,6 +12,7 @@ local Image = require 'image'
 local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
 local Orbit = require 'numo9.ui.orbit'
+local PalColorSel = require 'numo9.ui.palcolorsel'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIBlobSelect = require 'numo9.ui.blobselect'
@@ -69,7 +70,11 @@ function EditVoxelMap:init(args)
 	self:newUI_setup()
 	self:newUI_addEditTabs()
 
-	local x, y = 6*9, 0
+	self.palColorSel = PalColorSel{
+		owner = self,
+	}
+
+	local x, y = 6*8, 0
 
 	self.voxColorMapBlobSelect = UIBlobSelect{
 		owner = self,
@@ -216,98 +221,29 @@ function EditVoxelMap:init(args)
 		x = x + 6
 		--]]
 
-		self.voxCurSelTextField = UITextField{
+		self.selColorIndexTextField = UITextField{
 			owner = self,
 			pos = {189, 0},
 			width = 5,
-			--value = ('%08X'):format(self.voxCurSel),
+			--value = ('%08X'):format(self.selColorIndex),
 			events = {
 				focus = function(target, e)
-					target.value = ('%02X'):format(self.voxCurSel)
+					target.value = ('%02X'):format(self.selColorIndex)
 				end,
 				change = function(target, e)
 					local result = target.value
 					result = tonumber(result, 16)
 					if result then
-						self.voxCurSel = result
-						self:updateVoxCurSel()
+						self.selColorIndex = result
 					end
 				end,
 			},
 		}
-		self:addChild(self.voxCurSelTextField)
+		self:addChild(self.selColorIndexTextField)
 	end
 
-	do
-		local palettePopup = UIWidget{
-			owner = self,
-			pos = {0, 16},
-			size = {128, 128},
-			zIndex = -10,
-		}
-		for i=1,255 do
-			local x = i & 0xf
-			local y = i >> 4
-			local colorButton = UIWidget{
-				owner = self,
-				pos = {x<<3, y<<3},
-				size = {8,8},
-				bgColorIndex = i,
-				events = {
-					click = function()
-						self.voxCurSel = i
-					end,
-				},
-			}
-			function colorButton:draw()
-				local owner = self.owner
-				local app = owner.app
-
-				local paletteBlob = app.blobs.palette[owner.paletteBlobIndex+1]
-				local paletteRAM = paletteBlob.ramgpu
-
-				-- same as typical UIWidget.draw except custom palette blob
-				app:drawSolidRect(
-					0, 0,						-- x, y
-					self.size.x, self.size.y,	-- w, h
-					self.bgColorIndex,			-- colorIndex
-					nil,						-- borderOnly
-					true,						-- round
-					paletteRAM.tex				-- palette
-				)
-
-				-- same as borderColorIndex...
-				if self.bgColorIndex == owner.voxCurSel then
-					app:drawSolidRect(
-						0, 0,						-- x, y
-						self.size.x, self.size.y,	-- w, h
-						27,							-- colorIndex
-						true,						-- borderOnly
-						true,						-- round
-						app.paletteMenuTex			-- palette
-					)
-				end
-			end
-			palettePopup:addChild(colorButton)
-		end
-		palettePopup.visibility = 'hidden'
-		self:addChild(palettePopup)
-		self.palettePopup = palettePopup
-	end
-	self:addChild(UIButton{
-		owner = self,
-		pos = {x, y},
-		text = 'P',
-		tooltip = 'palette...',
-		events = {
-			click = function()
-				if self.palettePopup.visibility == 'visible' then
-					self.palettePopup.visibility = 'hidden'
-				else
-					self.palettePopup.visibility = 'visible'
-				end
-			end,
-		},
+	self:addChild(self.palColorSel:makeButton{
+		buttonPos = {x, y},
 	})
 	x = x + 6
 
@@ -434,10 +370,10 @@ function EditVoxelMap:init(args)
 				self.paletteBlobSelect.textfield.value = tostring(v)
 			end,
 		},
-		voxCurSel = {
+		selColorIndex = {
 			set = function(private, self, k, v)
 				private[k] = v
-				self:updateVoxCurSel()
+				self:updateSelColorIndex()
 			end,
 		},
 	})
@@ -445,9 +381,9 @@ function EditVoxelMap:init(args)
 	self:onCartLoad()
 end
 
--- call this if voxCurSel or its values change
-function EditVoxelMap:updateVoxCurSel()
-	self.voxCurSelTextField.value = ('%02X'):format(self.voxCurSel)
+-- call this if selColorIndex or its values change
+function EditVoxelMap:updateSelColorIndex()
+	self.selColorIndexTextField.value = ('%02X'):format(self.selColorIndex)
 end
 
 function EditVoxelMap:onCartLoad()
@@ -463,10 +399,7 @@ function EditVoxelMap:onCartLoad()
 	self.rectUp = nil
 	self.penSize = 1
 
-	self.palettePickOpen = false
-
-	self.voxCurSel = 1
-	self:updateVoxCurSel()
+	self.palColorSel:onCartLoad()
 
 	self.orbit = Orbit(self.app)
 	-- TODO init to max size of whatever blob is first loaded?
@@ -754,7 +687,7 @@ function EditVoxelMap:update()
 							end
 
 							if app:keyp'mouse_left' then
-								drawVoxelBrush(self.voxCurSel, pti:unpack())
+								drawVoxelBrush(self.selColorIndex, pti:unpack())
 							end
 						end
 
@@ -789,7 +722,7 @@ function EditVoxelMap:update()
 												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
 												self.undo:pushContinuous()
 												-- TODO make this a callback for optional autotiling
-												self:edit_poke(addr, self.voxCurSel)
+												self:edit_poke(addr, self.selColorIndex)
 											end
 										end
 									end
@@ -825,7 +758,7 @@ function EditVoxelMap:update()
 												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
 												self.undo:pushContinuous()
 												-- TODO make this a callback for optional autotiling
-												self:edit_poke(addr, self.voxCurSel)
+												self:edit_poke(addr, self.selColorIndex)
 											end
 										end
 									end
@@ -877,7 +810,7 @@ function EditVoxelMap:update()
 											for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
 												local addr = voxColorMap:getVoxelAddr(i,j,k)
 												if addr then	 -- TODO clamp bounds
-													self:edit_poke(addr, self.voxCurSel)
+													self:edit_poke(addr, self.selColorIndex)
 												end
 											end
 										end
@@ -959,13 +892,13 @@ function EditVoxelMap:update()
 								if addr then
 									local srcColor = app:peek(addr)
 									if srcColor ~= voxColorMapEmptyValue
-									and srcColor ~= self.voxCurSel
+									and srcColor ~= self.selColorIndex
 									then
 										self.undo:push()
 
 										local fillstack = table()
 
-										self:edit_poke(addr, self.voxCurSel)
+										self:edit_poke(addr, self.selColorIndex)
 
 										fillstack:insert(npti:clone())
 										while #fillstack > 0 do
@@ -976,7 +909,7 @@ function EditVoxelMap:update()
 												if addr	-- addr won't exist if it's oob
 												and app:peek(addr) == srcColor
 												then
-													self:edit_poke(addr, self.voxCurSel)
+													self:edit_poke(addr, self.selColorIndex)
 													fillstack:insert(pt2)
 												end
 											end
@@ -1025,13 +958,13 @@ function EditVoxelMap:update()
 									if addr then
 										local srcColor = app:peek(addr)
 										if srcColor ~= voxColorMapEmptyValue
-										and srcColor ~= self.voxCurSel
+										and srcColor ~= self.selColorIndex
 										then
 											self.undo:push()
 
 											local fillstack = table()
 
-											self:edit_poke(addr, self.voxCurSel)
+											self:edit_poke(addr, self.selColorIndex)
 
 											fillstack:insert(npti:clone())
 											while #fillstack > 0 do
@@ -1047,7 +980,7 @@ function EditVoxelMap:update()
 														if addr	-- addr won't exist if it's oob
 														and app:peek(addr) == srcColor
 														then
-															self:edit_poke(addr, self.voxCurSel)
+															self:edit_poke(addr, self.selColorIndex)
 															fillstack:insert(pt2)
 														end
 													end
@@ -1265,8 +1198,7 @@ function EditVoxelMap:dropper(voxColorMap, x,y,z)
 	-- that way you can shift+click on the map border to quickly grab empty tile
 	-- sometimes you want it, i.e. when you're flood-filling empty tiles
 	--if voxval ~= voxColorMapEmptyValue then
-	self.voxCurSel = voxval
-	self:updateVoxCurSel()
+	self.selColorIndex = voxval
 	--end
 end
 

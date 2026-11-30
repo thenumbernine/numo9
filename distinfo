@@ -113,6 +113,7 @@ files = {
 	"numo9/ui/label.lua",
 	"numo9/ui/menu.lua",
 	"numo9/ui/orbit.lua",
+	"numo9/ui/palcolorsel.lua",
 	"numo9/ui/radio.lua",
 	"numo9/ui/root.lua",
 	"numo9/ui/spinner.lua",
