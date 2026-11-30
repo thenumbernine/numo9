@@ -15,6 +15,7 @@ local clipMax = numo9_rom.clipMax
 local UIWidget = class()
 
 UIWidget.zIndex = 0
+UIWidget.visibility = 'visible'
 UIWidget.tag = 'widget'
 UIWidget.bgColorIndex = 0xf
 --UIWidget.borderColorIndex = 0xc
@@ -33,8 +34,8 @@ function UIWidget:init(args)
 	self.fgColorIndex = args.fgColorIndex
 	self.bgColorIndex = args.bgColorIndex
 	self.borderColorIndex = args.borderColorIndex
-
 	self.tooltip = args.tooltip
+	self.visibility = args.visibility
 
 	-- menu-space pos and size
 	self.pos = args.pos and vec2d(args.pos) or vec2d()
@@ -45,8 +46,6 @@ function UIWidget:init(args)
 
 	self.children = table()
 	self.childrenInOrder = table()
-
-	self.visibility = 'visible'
 
 	--[[
 	events:

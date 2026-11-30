@@ -399,7 +399,9 @@ function EditVoxelMap:onCartLoad()
 	self.rectUp = nil
 	self.penSize = 1
 
-	self.palColorSel:onCartLoad()
+	-- used by palColorSel
+	self.selColorIndex = 1
+	self.paletteOffset = 0
 
 	self.orbit = Orbit(self.app)
 	-- TODO init to max size of whatever blob is first loaded?

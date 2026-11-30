@@ -3,6 +3,8 @@ local class = require 'ext.class'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIButton = require 'numo9.ui.button'
+local UISpinner = require 'numo9.ui.spinner'
+
 
 local PalColorSel = class()
 
@@ -10,26 +12,58 @@ function PalColorSel:init(args)
 	local owner = assert.index(args, 'owner')
 	self.owner = owner
 
-	self.popup = UIWidget{
+	local popup = UIWidget{
 		owner = owner,
 		pos = {0, 16},
-		size = {128, 128},
+		size = {128, 128 + 16},
 		zIndex = 10,
+		visibility = 'hidden',
 	}
-	for i=1,255 do
-		local x = i & 0xf
-		local y = i >> 4
+	self.popup = popup
+
+	-- adjust palette offset
+	-- TODO textfield also?
+	popup:addChild(UISpinner{
+		owner = owner,
+		pos = {8, 0},
+		tooltip = function()
+			return 'pal ofs='..owner.paletteOffset
+		end,
+		setValue = function(dx)
+			owner.paletteOffset = 0xff & (owner.paletteOffset + dx)
+		end,
+		events = {
+			mouseup = function()
+				popup.palButtonDown = nil
+			end,
+		},
+	})
+
+	for colorIndex=0,255 do
+		local x = colorIndex & 0xf
+		local y = colorIndex >> 4
 		local colorButton = UIWidget{
 			owner = owner,
-			pos = {x<<3, y<<3},
+			pos = {x<<3, (y<<3) + 16},
 			size = {8,8},
-			bgColorIndex = i,
 			events = {
-				click = function()
-					owner.selColorIndex = i
+				mousedown = function(colorButton, e)
+					owner.selColorIndex = (colorButton.colorIndex + owner.paletteOffset) & 0xff
+					popup.palButtonDown = colorButton
+				end,
+				mousemove = function(colorButton, e)
+					if not popup.palButtonDown then return end
+					local move = colorButton.colorIndex - popup.palButtonDown.colorIndex
+					owner.paletteOffset = 0xff & (owner.paletteOffset - move)
+					popup.palButtonDown = colorButton
+				end,
+				-- why isn't parent getting hit?
+				mouseup = function()
+					popup.palButtonDown = nil
 				end,
 			},
 		}
+		colorButton.colorIndex = colorIndex
 		function colorButton:draw()
 			local app = owner.app
 
@@ -40,32 +74,27 @@ function PalColorSel:init(args)
 			app:drawSolidRect(
 				0, 0,						-- x, y
 				self.size.x, self.size.y,	-- w, h
-				self.bgColorIndex,			-- colorIndex
+				(self.colorIndex + owner.paletteOffset) & 0xff,	-- colorIndex
 				nil,						-- borderOnly
 				true,						-- round
 				paletteRAM.tex				-- palette
 			)
 
 			-- same as borderColorIndex...
-			if self.bgColorIndex == owner.selColorIndex then
+			if (self.colorIndex + owner.paletteOffset) & 0xff == owner.selColorIndex then
 				app:drawSolidRect(
 					0, 0,						-- x, y
 					self.size.x, self.size.y,	-- w, h
-					27,							-- colorIndex
+					27,							-- colorIndex ... TODO checker black and white?
 					true,						-- borderOnly
 					true,						-- round
 					app.paletteMenuTex			-- palette
 				)
 			end
 		end
-		self.popup:addChild(colorButton)
+		popup:addChild(colorButton)
 	end
-	self.popup.visibility = 'hidden'
-	owner:addChild(self.popup)
-end
-
-function PalColorSel:onCartLoad()
-	self.owner.selColorIndex = 1
+	owner:addChild(popup)
 end
 
 function PalColorSel:makeButton(args)

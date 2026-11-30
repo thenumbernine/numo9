@@ -242,17 +242,6 @@ function EditSheet:init(args)
 			self.log2PalBits = math.clamp(self.log2PalBits + dx, 0, 3)
 		end,
 	})
-	-- adjust palette offset
-	self:addChild(UISpinner{
-		owner = self,
-		pos = {16+24, 200},
-		tooltip = function()
-			return 'pal ofs='..self.paletteOffset
-		end,
-		setValue = function(dx)
-			self.paletteOffset = 0xff & (self.paletteOffset + dx)
-		end,
-	})
 	-- adjust pen size
 	self:addChild(UISpinner{
 		owner = self,
@@ -872,16 +861,16 @@ function EditSheet:onCartLoad()
 	self.spritesheetEditMode = 'select'
 
 	self.spriteDrawMode = 'draw'
-	self.selColorIndex = 0	-- which color we are painting
 	self.log2PalBits = 3	-- showing an 1<<3 == 8bpp image: 0-3
-	self.paletteOffset = 0	-- allow selecting this in another full-palette pic?
 
 	self.pasteKeepsPalette = true
 	self.pasteTargetNumColors = 256
 	self.penSize = 1 		-- size 1 thru 5 or so
 	-- TODO pen dropper cut copy paste pan fill circle flipHorz flipVert rotate clear
 
-	self.palColorSel:onCartLoad()
+	-- used by palColorSel
+	self.selColorIndex = 12
+	self.paletteOffset = 0
 
 	-- whether to paste transparent pixels from the clipboard image
 	self.pasteTransparent = false
@@ -987,8 +976,7 @@ function EditSheet:putpixel(tx,ty, putValue)
 	local currentSheetAddr = sheetBlob.addr
 
 	local addr = currentSheetAddr + texelIndex
-	local value = (~mask & app:peek(addr))
-		| (mask & ((putValue - self.paletteOffset) << self.spriteBit))
+	local value = (~mask & app:peek(addr)) | (mask & ((putValue - self.paletteOffset) << self.spriteBit))
 	self:edit_poke(addr, value)
 	self.hist = nil	-- invalidate histogram
 
