@@ -151,4 +151,42 @@ function Orbit:handleInput()
 	return mouseHandled
 end
 
+function Orbit:handleMouseMove()
+	local app = self.app
+
+	local dx = app.ram.mousePos.x - app.ram.lastMousePos.x
+	local dy = app.ram.mousePos.y - app.ram.lastMousePos.y
+
+	local alt = app:key'lalt' or app:key'ralt'
+	local uikey
+	if ffi.os == 'OSX' then
+		uikey = app:key'lgui' or app:key'rgui'
+	else
+		uikey = app:key'lctrl' or app:key'rctrl'
+	end
+
+	local height = 256
+	if app:key'mouse_left'
+	and (dx ~= 0 or dy ~= 0)
+	then
+		-- pan
+		if uikey and alt then
+			local dist = (self.pos - self.orbit):length()
+			self.orbit = self.orbit + self.angle:rotate(vec3d(-dx,dy,0) * (dist / height))
+			self.pos = self.angle:zAxis() * dist + self.orbit
+		-- rotate
+		elseif uikey then
+			self.angle = self.angle * quatd():fromAngleAxis(-dy,-dx, 0, 3*math.sqrt(dx^2+dy^2))
+			self.pos = self.angle:zAxis() * (self.pos - self.orbit):length() + self.orbit
+		-- zoom
+		elseif alt then
+			if self.ortho then
+				self.scale = self.scale * math.exp(.1 * dy)
+			else
+				self.pos = (self.pos - self.orbit) * math.exp(dy * -.03) + self.orbit
+			end
+		end
+	end
+end
+
 return Orbit

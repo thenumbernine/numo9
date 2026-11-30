@@ -165,43 +165,7 @@ function EditVoxelMap:init(args)
 				end,
 				mousemove = function(popup, e)
 					e:stopPropagation()
-
-					-- handle orbit
-					local meshPickOrbit = self.meshPickOrbit
-
-					local dx = app.ram.mousePos.x - app.ram.lastMousePos.x
-					local dy = app.ram.mousePos.y - app.ram.lastMousePos.y
-
-					local alt = app:key'lalt' or app:key'ralt'
-					local uikey
-					if ffi.os == 'OSX' then
-						uikey = app:key'lgui' or app:key'rgui'
-					else
-						uikey = app:key'lctrl' or app:key'rctrl'
-					end
-
-					local height = 256
-					if app:key'mouse_left'
-					and (dx ~= 0 or dy ~= 0)
-					then
-						-- pan
-						if uikey and alt then
-							local dist = (meshPickOrbit.pos - meshPickOrbit.orbit):length()
-							meshPickOrbit.orbit = meshPickOrbit.orbit + meshPickOrbit.angle:rotate(vec3d(-dx,dy,0) * (dist / height))
-							meshPickOrbit.pos = meshPickOrbit.angle:zAxis() * dist + meshPickOrbit.orbit
-						-- rotate
-						elseif uikey then
-							meshPickOrbit.angle = meshPickOrbit.angle * quatd():fromAngleAxis(-dy,-dx, 0, 3*math.sqrt(dx^2+dy^2))
-							meshPickOrbit.pos = meshPickOrbit.angle:zAxis() * (meshPickOrbit.pos - meshPickOrbit.orbit):length() + meshPickOrbit.orbit
-						-- zoom
-						elseif alt then
-							if meshPickOrbit.ortho then
-								meshPickOrbit.scale = meshPickOrbit.scale * math.exp(.1 * dy)
-							else
-								meshPickOrbit.pos = (meshPickOrbit.pos - meshPickOrbit.orbit) * math.exp(dy * -.03) + meshPickOrbit.orbit
-							end
-						end
-					end
+					self.meshPickOrbit:handleMouseMove()
 				end,
 				click = function(popup, e)
 					e:stopPropagation()
@@ -211,7 +175,11 @@ function EditVoxelMap:init(args)
 		self[popupField] = popup
 		self:addChild(popup)
 
-		popup.refreshChildren = function()
+		local modelMatPush = matArrType()
+		local viewMatPush = matArrType()
+		local projMatPush = matArrType()
+
+		popup.refreshChildren = function(popup)
 			for i=#popup.children,1,-1 do
 				popup.children[i]:remove()
 			end
@@ -223,17 +191,20 @@ function EditVoxelMap:init(args)
 				indexMax = #app.blobs.mesh3d
 			end
 			for index=0,indexMax-1 do
+				local index = index
 				local col = index % 10
 				local row = math.floor(index / 10)
 
 				-- TODO I'm getting double-clicks always
 				-- is it because keyp doesn't get refreshed as often as menu updates do?
 				local doubleClick
+print('adding button for', popupField..':'..index)
 				local meshButton = UIWidget{
 					owner = self,
-					pos = {col / 10 * winW, row / 10 * winW},
-					size = {winW / 10, winW / 10},
-					tooltip = tostring(index),
+					pos = {col * 32, row * 32},	--{col / 10 * winW, row / 10 * winW},
+					size = {32, 32}, 			--{winW / 10, winW / 10},
+					borderColorIndex = 12,
+					tooltip = popupField..':'..index,
 					events = {
 						mousedown = function(meshButton, e)
 							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
@@ -276,7 +247,9 @@ function EditVoxelMap:init(args)
 						end,
 					},
 				}
-				function meshButton.draw()
+				function meshButton.draw(meshButton)
+					UIWidget.draw(meshButton)
+
 					self.meshPickVoxel.intval = self.voxCurSel.intval
 
 					local issel
@@ -303,6 +276,10 @@ function EditVoxelMap:init(args)
 					app:clearScreen(nil, nil, true)
 
 			--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
+
+					modelMatPush:copy(app.ram.modelMat)
+					viewMatPush:copy(app.ram.viewMat)
+					projMatPush:copy(app.ram.projMat)
 
 					-- now draw 3D views of models here
 					app:matident(0)
@@ -350,12 +327,17 @@ function EditVoxelMap:init(args)
 					gl.glViewport(0, 0, app.width, app.height)
 					gl.glDisable(gl.GL_DEPTH_TEST)
 
-					app:matMenuReset()
 					--self:guiSetClipRect(-1000, 16, 3000, 240)
+
+					app.ram.modelMat:copy(modelMatPush)
+					app.ram.viewMat:copy(viewMatPush)
+					app.ram.projMat:copy(projMatPush)
 				end
 				popup:addChild(meshButton)
 			end
 		end
+
+		popup:refreshChildren()
 	end
 
 	-- it's a checkbox but I want the events to fire in order...
@@ -1268,8 +1250,8 @@ function EditVoxelMap:onCartLoad()
 	-- and refresh on blob change?
 	self.orbit.pos.z = 5
 
+	-- TODO this if #blobs.mesh3d ever changes
 	self.meshPick:refreshChildren()
-	self.orientationPick:refreshChildren()
 
 	self.undo:clear()
 end
