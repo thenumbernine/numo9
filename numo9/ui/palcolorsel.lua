@@ -1,5 +1,6 @@
 local assert = require 'ext.assert'
 local class = require 'ext.class'
+local math = require 'ext.math'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIButton = require 'numo9.ui.button'
@@ -13,10 +14,14 @@ function PalColorSel:init(args)
 	local owner = assert.index(args, 'owner')
 	self.owner = owner
 
+	-- can't decide if i want to store these vars here and have editors get/set them
+	-- or store them in editors and have this get/set them
 	self.getcolor = assert.index(args, 'getcolor')
 	self.setcolor = assert.index(args, 'setcolor')
 	self.getoffset = assert.index(args, 'getoffset')
 	self.setoffset = assert.index(args, 'setoffset')
+
+	self.log2PalBits = 3	-- showing an 1<<3 == 8bpp image: 0-3
 
 	local popup = UIWidget{
 		owner = owner,
@@ -35,6 +40,10 @@ function PalColorSel:refreshPopupChildren()
 	local palColorSel = self
 	local popup = self.popup
 	local owner = self.owner
+
+	for i=#popup.children,1,-1 do
+		popup.children[i]:remove()
+	end
 
 	-- adjust palette offset
 	-- TODO textfield also?
@@ -69,13 +78,39 @@ function PalColorSel:refreshPopupChildren()
 	}
 	popup:addChild(self.selColorIndexTextField)
 
-	for colorIndex=0,255 do
-		local x = colorIndex & 0xf
-		local y = colorIndex >> 4
+	-- adjust palette size
+	popup:addChild(UISpinner{
+		owner = owner,
+		pos = {48, 0},
+		tooltip = function()
+			return 'bpp='..(1 << self.log2PalBits)
+		end,
+		setValue = function(dx)
+			local newLog2PalBits = math.clamp(self.log2PalBits + dx, 0, 3)
+			if self.log2PalBits ~= newLog2PalBits then
+				self.log2PalBits = newLog2PalBits
+				self:refreshPopupChildren()
+			end
+		end,
+	})
+
+	local palCount = 1 << (1 << self.log2PalBits)
+	local palBlocksHigh = math.sqrt(palCount)
+	local palBlocksWide = math.ceil(palCount / palBlocksHigh)
+
+	for colorIndex=0,palCount-1 do
+		local x = colorIndex % palBlocksWide
+		local y = math.floor(colorIndex / palBlocksWide)
 		local colorButton = UIWidget{
 			owner = owner,
-			pos = {x<<3, (y<<3) + 16},
-			size = {8,8},
+			pos = {
+				(x<<3) * (16 / palBlocksWide),
+				(y<<3) * (16 / palBlocksHigh) + 16,
+			},
+			size = {
+				8 * (16 / palBlocksWide),
+				8 * (16 / palBlocksHigh),
+			},
 			tooltip = function(colorButton)
 				return tostring((colorButton.colorIndex + self.getoffset()) & 0xff)
 			end,

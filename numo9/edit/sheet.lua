@@ -235,17 +235,6 @@ function EditSheet:init(args)
 		valueKey = 'isPaletteSwapping',
 	})
 
-	-- adjust palette size
-	self:addChild(UISpinner{
-		owner = self,
-		pos = {16, 200},
-		tooltip = function()
-			return 'pal bpp='..(1 << self.log2PalBits)
-		end,
-		setValue = function(dx)
-			self.log2PalBits = math.clamp(self.log2PalBits + dx, 0, 3)
-		end,
-	})
 	-- adjust pen size
 	self:addChild(UISpinner{
 		owner = self,
@@ -845,7 +834,6 @@ function EditSheet:onCartLoad()
 	self.spritesheetEditMode = 'select'
 
 	self.spriteDrawMode = 'draw'
-	self.log2PalBits = 3	-- showing an 1<<3 == 8bpp image: 0-3
 
 	self.pasteKeepsPalette = true
 	self.pasteTargetNumColors = 256
@@ -1358,7 +1346,7 @@ function EditSheet:update()
 	-- log2PalBits == 1 <=> palBits == 2 <=> showing 1<<2 = 4 colors <=> showing 2 x 2 colors
 	-- log2PalBits == 0 <=> palBits == 1 <=> showing 1<<1 = 2 colors <=> showing 2 x 1 colors
 	-- means showing 1 << 8 = 256 palettes, means showing 1 << 4 = 16 per width and height
-	local palCount = 1 << (1 << self.log2PalBits)
+	local palCount = 1 << (1 << self.palColorSel.log2PalBits)
 	local palBlockWidth = math.sqrt(palCount)
 	local palBlockHeight = math.ceil(palCount / palBlockWidth)
 	local bw = w / palBlockWidth

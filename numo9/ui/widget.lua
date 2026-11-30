@@ -85,14 +85,19 @@ function UIWidget:addEventListener(eventName, callback, bubbleIn)
 	self.eventListeners[eventName][bubbleIn]:insert(callback)
 end
 
+function UIWidget:remove()
+	if self.parent then
+		self.parent.children:removeObject(self)
+	end
+	self.parent = nil
+end
+
 -- DO NOT directly children:insert
 -- instead use this
 function UIWidget:addChild(...)
 	for i=1,select('#', ...) do
 		local ch = select(i, ...)
-		if ch.parent then
-			ch.parent.children:removeObject(ch)
-		end
+		ch:remove()
 		ch.parent = self
 		ch.root = self.root
 		self.children:insertUnique(ch)
