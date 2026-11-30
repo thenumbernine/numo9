@@ -371,8 +371,10 @@ function EditVoxelMap:init(args)
 		},
 		paletteBlobIndex = {
 			set = function(private, self, k, v)
+				if private[k] == v then return end
 				private[k] = v
 				self.paletteBlobSelect.textfield.value = tostring(v)
+				self:updateSelColorIndex()
 			end,
 		},
 		selColorIndex = {
@@ -392,6 +394,7 @@ end
 
 -- call this if selColorIndex or its values change
 function EditVoxelMap:updateSelColorIndex()
+	self.palColorSel:updateSelColorIndex()
 	self.selColorIndexTextField.value = ('%02X'):format(self.selColorIndex)
 end
 

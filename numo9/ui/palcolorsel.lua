@@ -14,7 +14,7 @@ local numo9_rom = require 'numo9.rom'
 local spriteSheetSize = numo9_rom.spriteSheetSize
 
 -- what y in the palette popup do the color buttons start at?
-local y0 = 40
+local y0 = 48
 
 local PalColorSel = class()
 
@@ -210,7 +210,7 @@ function PalColorSel:refreshPopupChildren()
 
 	popup:addChild(UIButton{
 		owner = owner,
-		pos = {16, 224+24},
+		pos = {64, 32},
 		text = 'A',
 		isset = function()
 			local selColorValue = self:getPaletteSelIndexColor()
@@ -236,7 +236,7 @@ function PalColorSel:refreshPopupChildren()
 
 	self.alphaLabel = UILabel{
 		owner = owner,
-		pos = {16+16, 224+24},
+		pos = {64+16, 32},
 		fgColorIndex = 13,
 		bgColorIndex = -1,
 	}
