@@ -148,7 +148,7 @@ function Orbit:handleInput()
 		end
 	end
 
-	return mouseHandled 
+	return mouseHandled
 end
 
 return Orbit

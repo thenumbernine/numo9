@@ -9,6 +9,7 @@ local box3d = require 'vec-ffi.box3d'
 local quatd = require 'vec-ffi.quatd'
 local Image = require 'image'
 local gl = require 'gl'
+local sdl = require 'sdl'
 
 local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
@@ -127,6 +128,227 @@ function EditVoxelMap:init(args)
 	self:addChild(self.paletteBlobSelect)
 	x = x + 19
 
+	local function makePick(args)
+		local popupField = args.field
+
+		-- use menu coords which are odd and determined by matMenuReset
+		-- height is 256, width is aspect ratio proportional
+		-- TODO is it this or size / min(something)?
+		local app = self.app
+		local ar = app.width / app.height
+		local menuCoordH = 256
+		local menuCoordW = math.floor(menuCoordH * ar)
+
+		local winW = menuCoordW - 4 * spriteSize.x
+		local winH = menuCoordH - 4 * spriteSize.y
+
+		local winX = 2 * spriteSize.x - (menuCoordW - 256) * .5
+		local winY = 2 * spriteSize.y
+
+		-- TODO reroute mouse stuff ot meshPickOrbit
+		--	local handled = self.meshPickOrbit:handleInput()
+		local popup = UIWidget{
+			owner = self,
+			pos = {winX, winY},
+			size = {winW, winH},
+			visibility = 'hidden',
+			zIndex = 5,
+			events = {
+				-- TODO honestly block them all ...
+				-- how to define this for popup-windows and menus ...
+				mousedown = function(popup, e)
+					e:stopPropagation()
+				end,
+				mouseup = function(popup, e)
+					e:stopPropagation()
+				end,
+				mousemove = function(popup, e)
+					e:stopPropagation()
+
+					-- handle orbit
+					local meshPickOrbit = self.meshPickOrbit
+
+					local dx = app.ram.mousePos.x - app.ram.lastMousePos.x
+					local dy = app.ram.mousePos.y - app.ram.lastMousePos.y
+
+					local alt = app:key'lalt' or app:key'ralt'
+					local uikey
+					if ffi.os == 'OSX' then
+						uikey = app:key'lgui' or app:key'rgui'
+					else
+						uikey = app:key'lctrl' or app:key'rctrl'
+					end
+
+					local height = 256
+					if app:key'mouse_left'
+					and (dx ~= 0 or dy ~= 0)
+					then
+						-- pan
+						if uikey and alt then
+							local dist = (meshPickOrbit.pos - meshPickOrbit.orbit):length()
+							meshPickOrbit.orbit = meshPickOrbit.orbit + meshPickOrbit.angle:rotate(vec3d(-dx,dy,0) * (dist / height))
+							meshPickOrbit.pos = meshPickOrbit.angle:zAxis() * dist + meshPickOrbit.orbit
+						-- rotate
+						elseif uikey then
+							meshPickOrbit.angle = meshPickOrbit.angle * quatd():fromAngleAxis(-dy,-dx, 0, 3*math.sqrt(dx^2+dy^2))
+							meshPickOrbit.pos = meshPickOrbit.angle:zAxis() * (meshPickOrbit.pos - meshPickOrbit.orbit):length() + meshPickOrbit.orbit
+						-- zoom
+						elseif alt then
+							if meshPickOrbit.ortho then
+								meshPickOrbit.scale = meshPickOrbit.scale * math.exp(.1 * dy)
+							else
+								meshPickOrbit.pos = (meshPickOrbit.pos - meshPickOrbit.orbit) * math.exp(dy * -.03) + meshPickOrbit.orbit
+							end
+						end
+					end
+				end,
+				click = function(popup, e)
+					e:stopPropagation()
+				end,
+			},
+		}
+		self[popupField] = popup
+		self:addChild(popup)
+
+		local indexMax
+		if popupField == 'orientationPick' then
+			indexMax = 64
+		else
+			indexMax = #app.blobs.mesh3d
+		end
+		for index=0,indexMax-1 do
+			local col = index % 10
+			local row = math.floor(index / 10)
+
+			-- TODO I'm getting double-clicks always
+			-- is it because keyp doesn't get refreshed as often as menu updates do?
+			local doubleClick
+			local meshButton = UIWidget{
+				owner = self,
+				pos = {col / 10 * winW, row / 10 * winW},
+				size = {winW / 10, winW / 10},
+				tooltip = tostring(index),
+				events = {
+					mousedown = function(meshButton, e)
+						if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+							local thisTime = timer.getTime()
+							local doubleClickThreshold = 1	-- seconds
+							if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
+								doubleClick = true
+							end
+							self.mousePickLastClickTime = thisTime
+						elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+							--if doubleClick then-- TODO fix double click
+							popup.visibility = 'hidden'
+
+							app.editMode = 'mesh3d'
+							app:setMenu(app.editMesh3D)
+							-- why this doens't work? proly cuz before i had this outside the mouse region test block....
+							--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
+							app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
+						end
+					end,
+					mouseup = function(meshButton, e)
+						local alt = app:key'lalt' or app:key'ralt'
+						local uikey
+						if ffi.os == 'OSX' then
+							uikey = app:key'lgui' or app:key'rgui'
+						else
+							uikey = app:key'lctrl' or app:key'rctrl'
+						end
+						local mouseHandled = alt or uikey
+						if mouseHandled then return end
+
+
+						if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+							-- on release so we dont mess with paint mode
+
+							self.voxCurSel.intval = self.meshPickVoxel.intval
+							self:updateVoxCurSel()
+							popup.visibility = 'hidden'
+						end
+					end,
+				},
+			}
+			function meshButton.draw()
+				self.meshPickVoxel.intval = self.voxCurSel.intval
+
+				local issel
+				if popupField == 'orientationPick' then
+					issel = self.meshPickVoxel.orientation == index
+				else
+					issel = self.meshPickVoxel.mesh3DIndex == index
+				end
+
+				app:triBuf_flush()
+
+				--app:setClipRect(-1000, -1000, 3000, 3000)
+				--self:guiSetClipRect(-1000, -1000, 3000, 3000)
+
+				gl.glViewport(
+					meshButton.ssbbox.min.x,
+					meshButton.ssbbox.min.y,
+					meshButton.ssbbox.max.x - meshButton.ssbbox.min.x,
+					meshButton.ssbbox.max.y - meshButton.ssbbox.min.y
+				)
+				gl.glEnable(gl.GL_DEPTH_TEST)
+				app:clearScreen(nil, nil, true)
+
+		--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
+
+				-- now draw 3D views of models here
+				app:matident(0)
+				app:matident(1)
+				app:matident(2)	-- 2 = projection
+
+				-- how to do pick matrix / how to offset frustum in screenspace....
+
+				if issel then
+					local epsilon = 1e-2
+					app:drawBorderRect(-1 + epsilon, -1 + epsilon, 2 - 2 * epsilon, 2 -2 * epsilon, 10, nil, app.paletteMenuTex)
+				end
+
+				--[[
+				local zn, zf = .1, 1000
+				app:matfrustum(
+					-zn, zn,
+					-zn, zn,
+					zn, zf)
+				--]]
+				-- [[
+				app:matortho(-1, 1, -1, 1, -100, 100)
+				--]]
+
+				app:mattrans(0, 0, -1, 1)	-- 1 = view transform
+
+				-- TODO why does my quat lib use degrees? smh
+				local x,y,z,th = self.meshPickOrbit.angle:toAngleAxis():unpack()
+				app:matrot(-math.rad(th), x, y, z, 1)	-- 1 = view transform
+
+				app:mattrans(-.5, -.5, -.5)	-- undo app:drawVoxel recentering to [0,1]^3
+
+				-- and try to draw our object
+				local pushPalBlobIndex = app.ram.paletteBlobIndex
+				app.ram.paletteBlobIndex = self.paletteBlobIndex
+
+				app:drawVoxel(
+					self.meshPickVoxel.intval,
+					self.sheetBlobIndex
+				)
+				app.ram.paletteBlobIndex = pushPalBlobIndex
+
+				app:triBuf_flush()
+
+				gl.glViewport(0, 0, app.width, app.height)
+				gl.glDisable(gl.GL_DEPTH_TEST)
+
+				app:matMenuReset()
+				--self:guiSetClipRect(-1000, 16, 3000, 240)
+			end
+			popup:addChild(meshButton)
+		end
+	end
+
 	-- it's a checkbox but I want the events to fire in order...
 	-- TODO text input also for just the mesh portion? or handle it in the voxel index?
 	self:addChild(UIButton{
@@ -134,10 +356,16 @@ function EditVoxelMap:init(args)
 		pos = {x, y},
 		text = 'M',
 		tooltip = function() return 'mesh='..self.voxCurSel.mesh3DIndex end,
-		isset = function() return self.meshPickOpen end,
+		isset = function()
+			return self.meshPick.visibility ~= 'hidden'
+		end,
 		events = {
 			click = function()
-				self.meshPickOpen = not self.meshPickOpen
+				if self.meshPick.visibility == 'hidden' then
+					self.meshPick.visibility = 'visible'
+				else
+					self.meshPick.visibility = 'hidden'
+				end
 
 				-- show orientation in mesh pick as you would in view
 				-- allow rotations in mesh pick, but dont let rotations affect view
@@ -146,26 +374,36 @@ function EditVoxelMap:init(args)
 		},
 	})
 	x = x + 6
+	makePick{
+		field = 'meshPick',
+	}
 
 	self:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
 		text = 'O',
-		isset = function() return self.orientationPickOpen end,
+		isset = function() return self.orientationPick.visibility ~= 'hidden' end,
 		tooltip = function() return 'orientation='..self.voxCurSel.orientation end,
 		events = {
 			click = function()
-				self.orientationPickOpen = not self.orientationPickOpen
+				if self.orientationPick.visibility == 'hidden' then
+					self.orientationPick.visibility = 'visible'
+				else
+					self.orientationPick.visibility = 'hidden'
+				end
 
 				-- show orientation in mesh pick as you would in view
 				-- allow rotations in mesh pick, but dont let rotations affect view
-				if not self.meshPickOpen then
+				if self.meshPick.visibility == 'hidden' then
 					self.meshPickOrbit.angle:set(self.orbit.angle:unpack())
 				end
 			end,
 		},
 	})
 	x = x + 6
+	makePick{
+		field = 'orientationPick',
+	}
 
 	self:addChild(self.tileSel:makeButton{
 		buttonPos = {x, y},
@@ -555,6 +793,408 @@ function EditVoxelMap:init(args)
 		end
 	end
 
+	local function handleMapViewMouseEvent(mapView, e)
+		local app = self.app
+		local voxelmap = app.blobs.voxelmap[self.voxelmapBlobIndex+1]
+		if not voxelmap then return end
+
+		local mapsize = vec3d(
+				voxelmap:getWidth(),
+				voxelmap:getHeight(),
+				voxelmap:getDepth())
+		local mapbox = box3d(vec3d(0,0,0), mapsize)
+		local mapboxIE = box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
+
+		local leftPress, rightPress
+		local leftRelease, rightRelease
+		if e.type == 'mousedown' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftPress = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightPress = true
+			end
+		elseif e.type == 'mouseup' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftRelease = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightRelease = true
+			end
+		--elseif e.type == 'mousemove' then
+		-- if you want you can get the state here from e.sdl.motion.state
+		end
+
+		local mouseButtonState = sdl.SDL_GetMouseState(nil, nil)
+		local leftDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_LMASK
+		local rightDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_RMASK
+
+		local shift = app:key'lshift' or app:key'rshift'
+
+		local npti = self.npti
+		local pti = self.pti
+		local sideIndex = self.sideIndex
+		if not pti or not npti then return end	-- mouse-move when cursor is oob
+
+		-- only on click?
+		-- or how about mousedown as well?
+		-- but only when the voxel changes?
+		-- tough to make it not just keep stacking towards the view ...
+		local function drawVoxelBrush(vox, cx, cy, cz)
+			local b = self.penSize-1
+			for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
+				for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
+					for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
+						local addr = voxelmap:getVoxelAddr(x,y,z)
+						if addr then
+							-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+							self.undo:pushContinuous()
+							-- TODO make this a callback for optional autotiling
+							self:edit_pokel(addr, vox)
+						end
+					end
+				end
+			end
+		end
+
+		-- draw = place blocks per click
+		if self.drawMode == 'draw' then
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress then
+					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+				end
+
+				if leftPress then
+					drawVoxelBrush(self.voxCurSel.intval, pti:unpack())
+				end
+			end
+
+		-- like paint but changes empty voxels as well, and only does penSize extents perpendicular to click side.
+		elseif self.drawMode == 'orthodraw' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile ... ? or not?
+				if rightPress then
+					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+				end
+
+				-- left press = paint on tile
+				-- like paint but also does non-empty
+				-- but only goes over extent in dir orthogonal to click face.
+				if leftDown then
+					local axis = sideIndex >> 1
+					local cx, cy, cz = npti:unpack()
+					local b = self.penSize - 1
+					local bx = axis == 0 and 0 or b
+					local by = axis == 1 and 0 or b
+					local bz = axis == 2 and 0 or b
+					for z=math.max(cz-bz,0),math.min(cz+bz,mapsize.z-1) do
+						for y=math.max(cy-by,0),math.min(cy+by,mapsize.y-1) do
+							for x=math.max(cx-bx,0),math.min(cx+bx,mapsize.x-1) do
+								local addr = voxelmap:getVoxelAddr(x,y,z)
+								if addr then
+									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+									self.undo:pushContinuous()
+									-- TODO make this a callback for optional autotiling
+									self:edit_pokel(addr, self.voxCurSel.intval)
+								end
+							end
+						end
+					end
+				end
+			end
+
+		-- paint = draw on surface per mousedown
+		elseif self.drawMode == 'paint' then
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile ... ? or not?
+				if rightPress then
+					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+				end
+
+				-- left press = paint on tile, but only if its present
+				-- for penSize==1 this is just writing 'npti' .. except at borders where 'npti' isnt within a solid.
+				-- but for any bigger I should verify tile is not empty before painting
+				if leftDown then
+					local cx, cy, cz = npti:unpack()
+					local b = self.penSize-1
+					for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
+						for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
+							for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
+								local addr = voxelmap:getVoxelAddr(x,y,z)
+								if addr
+								and app:peekl(addr) ~= voxelMapEmptyValue
+								then
+									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+									self.undo:pushContinuous()
+									-- TODO make this a callback for optional autotiling
+									self:edit_pokel(addr, self.voxCurSel.intval)
+								end
+							end
+						end
+					end
+				end
+			end
+		elseif self.drawMode == 'rect' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy rectangular region
+				-- don't push left and right at the same time ....
+				if rightPress then
+					-- use npti to dig one tile into the voxel
+					self.rectDown = npti:clone()
+					self.rectUp = npti:clone()
+				elseif rightRelease then
+					self.undo:push()
+					if self.rectDown then
+						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
+							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
+								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
+									local addr = voxelmap:getVoxelAddr(i,j,k)
+									if addr then	 -- TODO clamp bounds
+										self:edit_pokel(addr, voxelMapEmptyValue)
+									end
+								end
+							end
+						end
+					end
+					self.rectDown = nil
+					self.rectUp = nil
+				elseif rightDown then
+					self.rectUp = pti:clone()
+				end
+
+				if leftPress then
+					-- use pti to build on the surface
+					self.rectDown = pti:clone()
+					self.rectUp = pti:clone()
+				elseif leftRelease then
+					self.undo:push()
+					if self.rectDown then
+						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
+							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
+								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
+									local addr = voxelmap:getVoxelAddr(i,j,k)
+									if addr then	 -- TODO clamp bounds
+										self:edit_pokel(addr, self.voxCurSel.intval)
+									end
+								end
+							end
+						end
+					end
+					self.rectDown = nil
+					self.rectUp = nil
+				elseif leftDown then
+					self.rectUp = pti:clone()
+				end
+			end
+		elseif self.drawMode == 'select' then
+
+			-- show where paste would go if we have copied ... ?
+			-- only in select mode
+			-- TODO instead of saving 'lastCopySize' upon copy/cut
+			--  ... do a SDL on-copy event handler.
+			if self.lastCopySize then
+				local halfSize = (.5 * self.lastCopySize):map(math.floor)
+				self:drawBox(
+					box3d(
+						npti - halfSize,
+						npti - halfSize + self.lastCopySize
+					),
+					0x1d)
+			end
+
+
+			-- right-click to paste on surface at pti / outside
+			if rightPress then
+				self:pasteAtCenter(voxelmap, pti, sideIndex)
+			end
+
+			-- npti / inside is intuitive for selection
+			-- but for pasting it is more intuitive to use pti / outside
+			if leftPress then
+				self.rectDown = npti:clone()
+				self.rectUp = npti:clone()
+			elseif leftRelease then
+			elseif leftDown then
+				if shift then
+					-- hold shift while moving to only grow rect area
+					local min = vec3d(
+						math.min(self.rectUp.x, self.rectDown.x, npti.x),
+						math.min(self.rectUp.y, self.rectDown.y, npti.y),
+						math.min(self.rectUp.z, self.rectDown.z, npti.z))
+					local max = vec3d(
+						math.max(self.rectUp.x, self.rectDown.x, npti.x),
+						math.max(self.rectUp.y, self.rectDown.y, npti.y),
+						math.max(self.rectUp.z, self.rectDown.z, npti.z))
+					-- hmm todo when you release shift, which one should have down and which should have up ...
+					-- TODO up should be closest to npti
+					self.rectDown:set(min:unpack())
+					self.rectUp:set(max:unpack())
+				else
+					self.rectUp = npti:clone()
+				end
+			end
+		elseif self.drawMode == 'fill' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress
+				and mapboxIE:contains(npti)
+				then
+					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					if addr then
+						self.undo:pushContinuous()
+						self:edit_pokel(addr, voxelMapEmptyValue)
+					end
+				end
+
+				if leftPress then
+					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					if addr then
+						local srcColor = app:peekl(addr)
+						if srcColor ~= voxelMapEmptyValue
+						and srcColor ~= self.voxCurSel.intval
+						then
+							self.undo:push()
+
+							local fillstack = table()
+
+							self:edit_pokel(addr, self.voxCurSel.intval)
+
+							fillstack:insert(npti:clone())
+							while #fillstack > 0 do
+								local pt = fillstack:remove()
+								for _,dir in ipairs(dirsForSide) do
+									local pt2 = pt + dir
+									local addr = voxelmap:getVoxelAddr(pt2:unpack())
+									if addr	-- addr won't exist if it's oob
+									and app:peekl(addr) == srcColor
+									then
+										self:edit_pokel(addr, self.voxCurSel.intval)
+										fillstack:insert(pt2)
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		elseif self.drawMode == 'surfacefill' then
+			if shift then
+				if leftDown then
+					self:dropper(voxelmap, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress
+				and mapboxIE:contains(npti)
+				then
+					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					if addr then
+						self.undo:pushContinuous()
+						self:edit_pokel(addr, voxelMapEmptyValue)
+					end
+				end
+
+				if leftPress then
+					-- figure out what side of the cube we're on ...
+					-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
+					-- needs to know what side you clicked on
+					-- these dirs match sideIndex in mesh3d and voxelmap except that sideIndex is 0-based
+					local dirs = table(dirsForSide)
+					if sideIndex == 0 or sideIndex == 1 then
+						dirs:remove(1)
+						dirs:remove(1)
+					elseif sideIndex == 2 or sideIndex == 3  then
+						dirs:remove(3)
+						dirs:remove(3)
+					elseif sideIndex == 4 or sideIndex == 5 then
+						dirs:remove(5)
+						dirs:remove(5)
+					end
+					if #dirs ~= 4 then
+						print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
+					else
+						local addr = voxelmap:getVoxelAddr(npti:unpack())
+						if addr then
+							local srcColor = app:peekl(addr)
+							if srcColor ~= voxelMapEmptyValue
+							and srcColor ~= self.voxCurSel.intval
+							then
+								self.undo:push()
+
+								local fillstack = table()
+
+								self:edit_pokel(addr, self.voxCurSel.intval)
+
+								fillstack:insert(npti:clone())
+								while #fillstack > 0 do
+									local pt = fillstack:remove()
+									for _,dir in ipairs(dirs) do
+										local pt2 = pt + dir
+
+										local nbhdAddr = voxelmap:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
+										if not nbhdAddr	-- oob means no addr means empty, so crawl along this surface
+										or app:peekl(nbhdAddr) == voxelMapEmptyValue -- is really empty value
+										then
+											local addr = voxelmap:getVoxelAddr(pt2:unpack())
+											if addr	-- addr won't exist if it's oob
+											and app:peekl(addr) == srcColor
+											then
+												self:edit_pokel(addr, self.voxCurSel.intval)
+												fillstack:insert(pt2)
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	self.mapView = UIWidget{
+		owner = self,
+		pos = {0, 2*spriteSize.y},
+		size = {9999, 9999},
+		tooltip = function()
+			local npti = self.npti
+			if not npti then return end
+			return npti.x..','..npti.y..','..npti.z
+		end,
+		events = {
+			mousedown = handleMapViewMouseEvent,
+			mouseup = handleMapViewMouseEvent,
+			mousemove = handleMapViewMouseEvent,
+		},
+	}
+	function self.mapView.draw(mapView)
+		-- TODO move editor update drawing into here
+	end
+	self:addChild(self.mapView)
+
+
 	require 'numo9.ui.addgetset'(self, {
 		voxelmapBlobIndex = {
 			set = function(private, self, k, v)
@@ -611,10 +1251,8 @@ function EditVoxelMap:onCartLoad()
 
 	self.mousePickLastClickTime = timer.getTime()
 
-	self.meshPickOpen = false
-	self.orientationPickOpen = false
 	self.meshPickOrbit = Orbit(self.app)
-	self.meshPickVoxel= Voxel()
+	self.meshPickVoxel = Voxel()
 
 	self.orbit = Orbit(self.app)
 	-- TODO init to max size of whatever blob is first loaded?
@@ -718,6 +1356,12 @@ function EditVoxelMap:update()
 
 	self:newUI_realignChildren()
 
+	self.mapView.pos:set(0, 2*spriteSize.y)
+	self.mapView.size:set(
+		self.mapView.parent.size.x,
+		self.mapView.parent.size.y - 2*spriteSize.y
+	)
+
 	local orbit = self.orbit
 
 	-- this is going to draw the menu
@@ -739,9 +1383,7 @@ function EditVoxelMap:update()
 	local mapbox = mapsize and box3d(vec3d(0,0,0), mapsize)
 	local mapboxIE = mapsize and box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
-	if self.meshPickOpen
-	or self.orientationPickOpen
-	then
+	if self.meshPick.visibility ~= 'hidden' then
 		-- use menu coords which are odd and determined by matMenuReset
 		-- height is 256, width is aspect ratio proportional
 		-- TODO is it this or size / min(something)?
@@ -755,209 +1397,11 @@ function EditVoxelMap:update()
 		local winX = 2 * spriteSize.x - (menuCoordW - 256) * .5
 		local winY = 2 * spriteSize.y
 
-		handled = self.meshPickOrbit:handleInput() or handled
+		self.meshPick.pos:set(winX, winY)
+		self.meshPick.size:set(winW, winH)
+	end
 
-		app:drawBorderRect(
-			winX-1,
-			winY-1,
-			winW+2,
-			winH+2,
-			10,
-			nil,
-			app.paletteMenuTex
-		)
-		app:drawSolidRect(
-			winX,
-			winY,
-			winW,
-			winH,
-			1,
-			nil,
-			nil,
-			app.paletteMenuTex
-		)
-
-		app:clearScreen(nil, nil, true)
-		gl.glEnable(gl.GL_DEPTH_TEST)
-
-		--[[
-		local meshPreviewW = 64
-		local meshPreviewH = 64
-		--]]
-		--[[
-		local meshPreviewW = 256
-		local meshPreviewH = 256
-		--]]
-
-		-- meh I'll just use the viewport
-		--[[
-		local maxcols = 10
-		local maxrows = math.floor(maxcols / ar)
-		local meshPreviewH = math.floor(256 / maxrows)
-		local meshPreviewW = meshPreviewH
-		--]]
-		-- [[
-		local maxrows = 6
-		local maxcols = math.floor(maxrows * winW / winH)
-		local meshPreviewW = math.ceil(winW / maxcols)
-		local meshPreviewH = meshPreviewW
-		--]]
-		for row=0,maxrows-1 do
-			for col=0,maxcols-1 do
-
-				self.meshPickVoxel.intval = self.voxCurSel.intval
-
-				local issel
-				local index = col + maxcols * row
-				local indexOOB = false	-- cuz i can't test orientation oob cuz it is only 6 bits and it wraps....
-				if self.orientationPickOpen then
-					issel = self.meshPickVoxel.orientation == index
-					self.meshPickVoxel.orientation = index
-					indexOOB = index >= 64
-				else	-- meshPickOpen
-					issel = self.meshPickVoxel.mesh3DIndex == index
-					self.meshPickVoxel.mesh3DIndex = index
-					indexOOB = self.meshPickVoxel.mesh3DIndex >= #app.blobs.mesh3d
-				end
-
-
-				if not indexOOB then
-					app:triBuf_flush()
-
-					app:setClipRect(-1000, -1000, 3000, 3000)
-					--self:guiSetClipRect(-1000, -1000, 3000, 3000)
-
-					gl.glViewport(
-						-- winX but without the left offset
-						app.width * ((2 * spriteSize.x + col * meshPreviewW) / menuCoordW),
-						-- winH
-						app.height * (1 - (2 * spriteSize.y + (row+1) * meshPreviewH) / menuCoordH),
-						app.width * meshPreviewW / menuCoordW,
-						app.height * meshPreviewH / menuCoordH)
-
-
-			--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
-
-					-- now draw 3D views of models here
-					app:matident(0)
-					app:matident(1)
-					app:matident(2)	-- 2 = projection
-
-					-- how to do pick matrix / how to offset frustum in screenspace....
-
-			--[[
-					app:mattrans(
-						-- win coords without left offset
-						(1 - 2 * spriteSize.x) / meshPreviewW,
-						(1 - 2 * spriteSize.y) / meshPreviewH,
-						0,
-						2)	-- 2 = projection
-			--]]
-			--[[
-					app:matscale(
-						1 / meshPreviewW,
-						1 / meshPreviewH,
-						1,
-						2)	-- 2 = projectoin
-			--]]
-					if issel then
-						local epsilon = 1e-2
-						app:drawBorderRect(-1 + epsilon, -1 + epsilon, 2 - 2 * epsilon, 2 -2 * epsilon, 10, nil, app.paletteMenuTex)
-					end
-
-					--[[
-					local zn, zf = .1, 1000
-					app:matfrustum(
-						-zn, zn,
-						-zn, zn,
-						zn, zf)
-					--]]
-					-- [[
-					app:matortho(-1, 1, -1, 1, -100, 100)
-					--]]
-
-					app:mattrans(0, 0, -1, 1)	-- 1 = view transform
-
-					-- TODO why does my quat lib use degrees? smh
-					local x,y,z,th = self.meshPickOrbit.angle:toAngleAxis():unpack()
-					app:matrot(-math.rad(th), x, y, z, 1)	-- 1 = view transform
-
-					app:mattrans(-.5, -.5, -.5)	-- undo app:drawVoxel recentering to [0,1]^3
-
-					-- and try to draw our object
-					local pushPalBlobIndex = app.ram.paletteBlobIndex
-					app.ram.paletteBlobIndex = self.paletteBlobIndex
-
-					app:drawVoxel(
-						self.meshPickVoxel.intval,
-						self.sheetBlobIndex
-					)
-					app.ram.paletteBlobIndex = pushPalBlobIndex
-
-					if mouseX >= winX + col * meshPreviewW
-					and mouseX < winX + (col+1) * meshPreviewW
-					and mouseY >= winY + row * meshPreviewH
-					and mouseY < winY + (row+1) * meshPreviewH
-					then
-
-						if not self.tooltip then
-							self:setTooltip(tostring(index), mouseX-8, mouseY-8, 0xfc, 0)
-						end
-
-						if not handled then
-
-							-- TODO I'm getting double-clicks always
-							-- is it because keyp doesn't get refreshed as often as menu updates do?
-							local doubleClick
-							if app:keyp'mouse_left' then
-								local thisTime = timer.getTime()
-								local doubleClickThreshold = 1	-- seconds
-								if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
-									doubleClick = true
-								end
-								self.mousePickLastClickTime = thisTime
-							end
-
-							--if doubleClick then-- TODO fix double click
-							if app:keyp'mouse_right' then
-								self.meshPickOpen = false
-								self.orientationPickOpen = false
-
-								app.editMode = 'mesh3d'
-								app:setMenu(app.editMesh3D)
-								-- why this doens't work? proly cuz before i had this outside the mouse region test block....
-								--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
-								app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
-								handled = true
-								return
-							end
-
-							-- on release so we dont mess with paint mode
-							if app:keyr'mouse_left' then
-								self.voxCurSel.intval = self.meshPickVoxel.intval
-								self:updateVoxCurSel()
-								if self.orientationPickOpen then
-									self.orientationPickOpen = false	-- close orientation on click
-								else
-									self.meshPickOpen = false	-- close mesh-pick on click too?  or?
-								end
-
-								handled = true
-							end
-						end
-					end
-				end
-			end
-		end
-
-		app:triBuf_flush()
-		gl.glViewport(0, 0, app.width, app.height)
-		gl.glDisable(gl.GL_DEPTH_TEST)
-
-		app:matMenuReset()
-		self:guiSetClipRect(-1000, 16, 3000, 240)
-
-	elseif voxelmap then
+	if voxelmap then
 
 		-- init lighting before beginDraw() so that we get the clear depth call that will clear the lighting as well
 		local pushHD2DFlags = app.ram.HD2DFlags
@@ -1030,6 +1474,10 @@ function EditVoxelMap:update()
 			end
 		end
 
+		self.npti = nil
+		self.pti = nil
+		self.sideIndex = nil
+
 		if not handled
 		and mouseY >= 16
 		then
@@ -1099,351 +1547,12 @@ function EditVoxelMap:update()
 					end
 				end
 
+				self.npti = npti
+				self.pti = pti
+				self.sideIndex = sideIndex
+
 				-- show selection
 				self:drawBox(box3d(npti, npti+1), 0x1b)
-
-				if not handled then
-					-- only on click?
-					-- or how about mousedown as well?
-					-- but only when the voxel changes?
-					-- tough to make it not just keep stacking towards the view ...
-
-					local function drawVoxelBrush(vox, cx, cy, cz)
-						local b = self.penSize-1
-						for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
-							for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
-								for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-									local addr = voxelmap:getVoxelAddr(x,y,z)
-									if addr then
-										-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-										self.undo:pushContinuous()
-										-- TODO make this a callback for optional autotiling
-										self:edit_pokel(addr, vox)
-									end
-								end
-							end
-						end
-					end
-
-					-- draw = place blocks per click
-					if self.drawMode == 'draw' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
-							end
-
-							if app:keyp'mouse_left' then
-								drawVoxelBrush(self.voxCurSel.intval, pti:unpack())
-							end
-						end
-
-					-- like paint but changes empty voxels as well, and only does penSize extents perpendicular to click side.
-					elseif self.drawMode == 'orthodraw' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile ... ? or not?
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
-							end
-
-							-- left press = paint on tile
-							-- like paint but also does non-empty
-							-- but only goes over extent in dir orthogonal to click face.
-							if app:key'mouse_left' then
-								local axis = sideIndex >> 1
-								local cx, cy, cz = npti:unpack()
-								local b = self.penSize - 1
-								local bx = axis == 0 and 0 or b
-								local by = axis == 1 and 0 or b
-								local bz = axis == 2 and 0 or b
-								for z=math.max(cz-bz,0),math.min(cz+bz,mapsize.z-1) do
-									for y=math.max(cy-by,0),math.min(cy+by,mapsize.y-1) do
-										for x=math.max(cx-bx,0),math.min(cx+bx,mapsize.x-1) do
-											local addr = voxelmap:getVoxelAddr(x,y,z)
-											if addr then
-												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-												self.undo:pushContinuous()
-												-- TODO make this a callback for optional autotiling
-												self:edit_pokel(addr, self.voxCurSel.intval)
-											end
-										end
-									end
-								end
-							end
-						end
-
-					-- paint = draw on surface per mousedown
-					elseif self.drawMode == 'paint' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile ... ? or not?
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
-							end
-
-							-- left press = paint on tile, but only if its present
-							-- for penSize==1 this is just writing 'npti' .. except at borders where 'npti' isnt within a solid.
-							-- but for any bigger I should verify tile is not empty before painting
-							if app:key'mouse_left' then
-								local cx, cy, cz = npti:unpack()
-								local b = self.penSize-1
-								for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
-									for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
-										for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-											local addr = voxelmap:getVoxelAddr(x,y,z)
-											if addr
-											and app:peekl(addr) ~= voxelMapEmptyValue
-											then
-												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-												self.undo:pushContinuous()
-												-- TODO make this a callback for optional autotiling
-												self:edit_pokel(addr, self.voxCurSel.intval)
-											end
-										end
-									end
-								end
-							end
-						end
-					elseif self.drawMode == 'rect' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy rectangular region
-							-- don't push left and right at the same time ....
-							if app:keyp'mouse_right' then
-								-- use npti to dig one tile into the voxel
-								self.rectDown = npti:clone()
-								self.rectUp = npti:clone()
-							elseif app:keyr'mouse_right' then
-								self.undo:push()
-								if self.rectDown then
-									for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
-										for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
-											for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-												local addr = voxelmap:getVoxelAddr(i,j,k)
-												if addr then	 -- TODO clamp bounds
-													self:edit_pokel(addr, voxelMapEmptyValue)
-												end
-											end
-										end
-									end
-								end
-								self.rectDown = nil
-								self.rectUp = nil
-							elseif app:key'mouse_right' then
-								self.rectUp = pti:clone()
-							end
-
-							if app:keyp'mouse_left' then
-								-- use pti to build on the surface
-								self.rectDown = pti:clone()
-								self.rectUp = pti:clone()
-							elseif app:keyr'mouse_left' then
-								self.undo:push()
-								if self.rectDown then
-									for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
-										for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
-											for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-												local addr = voxelmap:getVoxelAddr(i,j,k)
-												if addr then	 -- TODO clamp bounds
-													self:edit_pokel(addr, self.voxCurSel.intval)
-												end
-											end
-										end
-									end
-								end
-								self.rectDown = nil
-								self.rectUp = nil
-							elseif app:key'mouse_left' then
-								self.rectUp = pti:clone()
-							end
-						end
-					elseif self.drawMode == 'select' then
-
-						-- show where paste would go if we have copied ... ?
-						-- only in select mode
-						-- TODO instead of saving 'lastCopySize' upon copy/cut
-						--  ... do a SDL on-copy event handler.
-						if self.lastCopySize then
-							local halfSize = (.5 * self.lastCopySize):map(math.floor)
-							self:drawBox(
-								box3d(
-									npti - halfSize,
-									npti - halfSize + self.lastCopySize
-								),
-								0x1d)
-						end
-
-
-						-- right-click to paste on surface at pti / outside
-						if app:keyp'mouse_right' then
-							self:pasteAtCenter(voxelmap, pti, sideIndex)
-						end
-
-						-- npti / inside is intuitive for selection
-						-- but for pasting it is more intuitive to use pti / outside
-						if app:keyp'mouse_left' then
-							self.rectDown = npti:clone()
-							self.rectUp = npti:clone()
-						elseif app:keyr'mouse_left' then
-						elseif app:key'mouse_left' then
-							if shift then
-								-- hold shift while moving to only grow rect area
-								local min = vec3d(
-									math.min(self.rectUp.x, self.rectDown.x, npti.x),
-									math.min(self.rectUp.y, self.rectDown.y, npti.y),
-									math.min(self.rectUp.z, self.rectDown.z, npti.z))
-								local max = vec3d(
-									math.max(self.rectUp.x, self.rectDown.x, npti.x),
-									math.max(self.rectUp.y, self.rectDown.y, npti.y),
-									math.max(self.rectUp.z, self.rectDown.z, npti.z))
-								-- hmm todo when you release shift, which one should have down and which should have up ...
-								-- TODO up should be closest to npti
-								self.rectDown:set(min:unpack())
-								self.rectUp:set(max:unpack())
-							else
-								self.rectUp = npti:clone()
-							end
-						end
-					elseif self.drawMode == 'fill' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right'
-							and mapboxIE:contains(npti)
-							then
-								local addr = voxelmap:getVoxelAddr(npti:unpack())
-								if addr then
-									self.undo:pushContinuous()
-									self:edit_pokel(addr, voxelMapEmptyValue)
-								end
-							end
-
-							if app:keyp'mouse_left' then
-								local addr = voxelmap:getVoxelAddr(npti:unpack())
-								if addr then
-									local srcColor = app:peekl(addr)
-									if srcColor ~= voxelMapEmptyValue
-									and srcColor ~= self.voxCurSel.intval
-									then
-										self.undo:push()
-
-										local fillstack = table()
-
-										self:edit_pokel(addr, self.voxCurSel.intval)
-
-										fillstack:insert(npti:clone())
-										while #fillstack > 0 do
-											local pt = fillstack:remove()
-											for _,dir in ipairs(dirsForSide) do
-												local pt2 = pt + dir
-												local addr = voxelmap:getVoxelAddr(pt2:unpack())
-												if addr	-- addr won't exist if it's oob
-												and app:peekl(addr) == srcColor
-												then
-													self:edit_pokel(addr, self.voxCurSel.intval)
-													fillstack:insert(pt2)
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					elseif self.drawMode == 'surfacefill' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxelmap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right'
-							and mapboxIE:contains(npti)
-							then
-								local addr = voxelmap:getVoxelAddr(npti:unpack())
-								if addr then
-									self.undo:pushContinuous()
-									self:edit_pokel(addr, voxelMapEmptyValue)
-								end
-							end
-
-							if app:keyp'mouse_left' then
-								-- figure out what side of the cube we're on ...
-								-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
-								-- needs to know what side you clicked on
-								-- these dirs match sideIndex in mesh3d and voxelmap except that sideIndex is 0-based
-								local dirs = table(dirsForSide)
-								if sideIndex == 0 or sideIndex == 1 then
-									dirs:remove(1)
-									dirs:remove(1)
-								elseif sideIndex == 2 or sideIndex == 3  then
-									dirs:remove(3)
-									dirs:remove(3)
-								elseif sideIndex == 4 or sideIndex == 5 then
-									dirs:remove(5)
-									dirs:remove(5)
-								end
-								if #dirs ~= 4 then
-									print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
-								else
-									local addr = voxelmap:getVoxelAddr(npti:unpack())
-									if addr then
-										local srcColor = app:peekl(addr)
-										if srcColor ~= voxelMapEmptyValue
-										and srcColor ~= self.voxCurSel.intval
-										then
-											self.undo:push()
-
-											local fillstack = table()
-
-											self:edit_pokel(addr, self.voxCurSel.intval)
-
-											fillstack:insert(npti:clone())
-											while #fillstack > 0 do
-												local pt = fillstack:remove()
-												for _,dir in ipairs(dirs) do
-													local pt2 = pt + dir
-
-													local nbhdAddr = voxelmap:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
-													if not nbhdAddr	-- oob means no addr means empty, so crawl along this surface
-													or app:peekl(nbhdAddr) == voxelMapEmptyValue -- is really empty value
-													then
-														local addr = voxelmap:getVoxelAddr(pt2:unpack())
-														if addr	-- addr won't exist if it's oob
-														and app:peekl(addr) == srcColor
-														then
-															self:edit_pokel(addr, self.voxCurSel.intval)
-															fillstack:insert(pt2)
-														end
-													end
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
 
 				if self.rectDown and self.rectUp then
 					self:drawBox(box3d(
@@ -1457,13 +1566,8 @@ function EditVoxelMap:update()
 							math.max(self.rectDown.z, self.rectUp.z)+1)
 					), 0x1c)
 				end
-
-				if not self.tooltip then
-					self:setTooltip(npti.x..','..npti.y..','..npti.z, mouseX-8, mouseY-8, 0xfc, 0)
-				end
 			end
 		end
-
 
 		if app.ram.cullFace ~= pushCullFace then
 			app.ram.cullFace = pushCullFace

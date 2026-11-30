@@ -281,8 +281,12 @@ function EditTilemap:init(args)
 		owner = self,
 		pos = {0, spriteSize.y},
 		size = {9999, 9999},
+		tooltip = function()
+			return self.tooltipSave
+		end,
 	}
 	function self.mapView.draw(mapView)
+		-- TODO move editor update drawing into here
 	end
 	self:addChild(self.mapView)
 
@@ -532,10 +536,6 @@ function EditTilemap:init(args)
 	self.mapView:addEventListener('mousedown', downOrMove)
 	self.mapView:addEventListener('mousemove', downOrMove)
 
-	self.mapView.tooltip = function()
-		return self.tooltipSave
-	end
-
 	self.mapView:addEventListener('mousemove', function()
 		local app = self.app
 		local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
@@ -589,8 +589,6 @@ function EditTilemap:init(args)
 	self.mapView:addEventListener('mouseup', function()
 		self.tilePanPressed = false
 	end)
-
-
 
 	self.mapView:addEventListener('wheel', function(mapView, e)
 		local mouseWheelX = -e.sdl.wheel.x
