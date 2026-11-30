@@ -128,6 +128,7 @@ function EditVoxelMap:init(args)
 	self:addChild(self.paletteBlobSelect)
 	x = x + 19
 
+	-- TODO refresh this any time the # of mesh3d's changes
 	local function makePick(args)
 		local popupField = args.field
 
@@ -210,142 +211,150 @@ function EditVoxelMap:init(args)
 		self[popupField] = popup
 		self:addChild(popup)
 
-		local indexMax
-		if popupField == 'orientationPick' then
-			indexMax = 64
-		else
-			indexMax = #app.blobs.mesh3d
-		end
-		for index=0,indexMax-1 do
-			local col = index % 10
-			local row = math.floor(index / 10)
-
-			-- TODO I'm getting double-clicks always
-			-- is it because keyp doesn't get refreshed as often as menu updates do?
-			local doubleClick
-			local meshButton = UIWidget{
-				owner = self,
-				pos = {col / 10 * winW, row / 10 * winW},
-				size = {winW / 10, winW / 10},
-				tooltip = tostring(index),
-				events = {
-					mousedown = function(meshButton, e)
-						if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
-							local thisTime = timer.getTime()
-							local doubleClickThreshold = 1	-- seconds
-							if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
-								doubleClick = true
-							end
-							self.mousePickLastClickTime = thisTime
-						elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
-							--if doubleClick then-- TODO fix double click
-							popup.visibility = 'hidden'
-
-							app.editMode = 'mesh3d'
-							app:setMenu(app.editMesh3D)
-							-- why this doens't work? proly cuz before i had this outside the mouse region test block....
-							--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
-							app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
-						end
-					end,
-					mouseup = function(meshButton, e)
-						local alt = app:key'lalt' or app:key'ralt'
-						local uikey
-						if ffi.os == 'OSX' then
-							uikey = app:key'lgui' or app:key'rgui'
-						else
-							uikey = app:key'lctrl' or app:key'rctrl'
-						end
-						local mouseHandled = alt or uikey
-						if mouseHandled then return end
-
-
-						if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
-							-- on release so we dont mess with paint mode
-
-							self.voxCurSel.intval = self.meshPickVoxel.intval
-							self:updateVoxCurSel()
-							popup.visibility = 'hidden'
-						end
-					end,
-				},
-			}
-			function meshButton.draw()
-				self.meshPickVoxel.intval = self.voxCurSel.intval
-
-				local issel
-				if popupField == 'orientationPick' then
-					issel = self.meshPickVoxel.orientation == index
-				else
-					issel = self.meshPickVoxel.mesh3DIndex == index
-				end
-
-				app:triBuf_flush()
-
-				--app:setClipRect(-1000, -1000, 3000, 3000)
-				--self:guiSetClipRect(-1000, -1000, 3000, 3000)
-
-				gl.glViewport(
-					meshButton.ssbbox.min.x,
-					meshButton.ssbbox.min.y,
-					meshButton.ssbbox.max.x - meshButton.ssbbox.min.x,
-					meshButton.ssbbox.max.y - meshButton.ssbbox.min.y
-				)
-				gl.glEnable(gl.GL_DEPTH_TEST)
-				app:clearScreen(nil, nil, true)
-
-		--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
-
-				-- now draw 3D views of models here
-				app:matident(0)
-				app:matident(1)
-				app:matident(2)	-- 2 = projection
-
-				-- how to do pick matrix / how to offset frustum in screenspace....
-
-				if issel then
-					local epsilon = 1e-2
-					app:drawBorderRect(-1 + epsilon, -1 + epsilon, 2 - 2 * epsilon, 2 -2 * epsilon, 10, nil, app.paletteMenuTex)
-				end
-
-				--[[
-				local zn, zf = .1, 1000
-				app:matfrustum(
-					-zn, zn,
-					-zn, zn,
-					zn, zf)
-				--]]
-				-- [[
-				app:matortho(-1, 1, -1, 1, -100, 100)
-				--]]
-
-				app:mattrans(0, 0, -1, 1)	-- 1 = view transform
-
-				-- TODO why does my quat lib use degrees? smh
-				local x,y,z,th = self.meshPickOrbit.angle:toAngleAxis():unpack()
-				app:matrot(-math.rad(th), x, y, z, 1)	-- 1 = view transform
-
-				app:mattrans(-.5, -.5, -.5)	-- undo app:drawVoxel recentering to [0,1]^3
-
-				-- and try to draw our object
-				local pushPalBlobIndex = app.ram.paletteBlobIndex
-				app.ram.paletteBlobIndex = self.paletteBlobIndex
-
-				app:drawVoxel(
-					self.meshPickVoxel.intval,
-					self.sheetBlobIndex
-				)
-				app.ram.paletteBlobIndex = pushPalBlobIndex
-
-				app:triBuf_flush()
-
-				gl.glViewport(0, 0, app.width, app.height)
-				gl.glDisable(gl.GL_DEPTH_TEST)
-
-				app:matMenuReset()
-				--self:guiSetClipRect(-1000, 16, 3000, 240)
+		popup.refreshChildren = function()
+			for i=#popup.children,1,-1 do
+				popup.children[i]:remove()
 			end
-			popup:addChild(meshButton)
+
+			local indexMax
+			if popupField == 'orientationPick' then
+				indexMax = 64
+			else
+				indexMax = #app.blobs.mesh3d
+			end
+			for index=0,indexMax-1 do
+				local col = index % 10
+				local row = math.floor(index / 10)
+
+				-- TODO I'm getting double-clicks always
+				-- is it because keyp doesn't get refreshed as often as menu updates do?
+				local doubleClick
+				local meshButton = UIWidget{
+					owner = self,
+					pos = {col / 10 * winW, row / 10 * winW},
+					size = {winW / 10, winW / 10},
+					tooltip = tostring(index),
+					events = {
+						mousedown = function(meshButton, e)
+							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+								local thisTime = timer.getTime()
+								local doubleClickThreshold = 1	-- seconds
+								if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
+									doubleClick = true
+								end
+								self.mousePickLastClickTime = thisTime
+							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+								--if doubleClick then-- TODO fix double click
+								popup.visibility = 'hidden'
+
+								app.editMode = 'mesh3d'
+								app:setMenu(app.editMesh3D)
+								-- why this doens't work? proly cuz before i had this outside the mouse region test block....
+								--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
+								app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
+							end
+						end,
+						mouseup = function(meshButton, e)
+							local alt = app:key'lalt' or app:key'ralt'
+							local uikey
+							if ffi.os == 'OSX' then
+								uikey = app:key'lgui' or app:key'rgui'
+							else
+								uikey = app:key'lctrl' or app:key'rctrl'
+							end
+							local mouseHandled = alt or uikey
+							if mouseHandled then return end
+
+
+							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+								-- on release so we dont mess with paint mode
+
+								self.voxCurSel.intval = self.meshPickVoxel.intval
+								self:updateVoxCurSel()
+								popup.visibility = 'hidden'
+							end
+						end,
+					},
+				}
+				function meshButton.draw()
+					self.meshPickVoxel.intval = self.voxCurSel.intval
+
+					local issel
+					if popupField == 'orientationPick' then
+						self.meshPickVoxel.orientation = index
+						issel = self.voxCurSel.orientation == index
+					else
+						self.meshPickVoxel.mesh3DIndex = index
+						issel = self.voxCurSel.mesh3DIndex == index
+					end
+
+					app:triBuf_flush()
+
+					--app:setClipRect(-1000, -1000, 3000, 3000)
+					--self:guiSetClipRect(-1000, -1000, 3000, 3000)
+
+					gl.glViewport(
+						meshButton.ssbbox.min.x,
+						meshButton.ssbbox.min.y,
+						meshButton.ssbbox.max.x - meshButton.ssbbox.min.x,
+						meshButton.ssbbox.max.y - meshButton.ssbbox.min.y
+					)
+					gl.glEnable(gl.GL_DEPTH_TEST)
+					app:clearScreen(nil, nil, true)
+
+			--		self:guiSetClipRect(winX, winY, meshPreviewW, meshPreviewH) --winW, winH)
+
+					-- now draw 3D views of models here
+					app:matident(0)
+					app:matident(1)
+					app:matident(2)	-- 2 = projection
+
+					-- how to do pick matrix / how to offset frustum in screenspace....
+
+					if issel then
+						local epsilon = 1e-2
+						app:drawBorderRect(-1 + epsilon, -1 + epsilon, 2 - 2 * epsilon, 2 -2 * epsilon, 10, nil, app.paletteMenuTex)
+					end
+
+					--[[
+					local zn, zf = .1, 1000
+					app:matfrustum(
+						-zn, zn,
+						-zn, zn,
+						zn, zf)
+					--]]
+					-- [[
+					app:matortho(-1, 1, -1, 1, -100, 100)
+					--]]
+
+					app:mattrans(0, 0, -1, 1)	-- 1 = view transform
+
+					-- TODO why does my quat lib use degrees? smh
+					local x,y,z,th = self.meshPickOrbit.angle:toAngleAxis():unpack()
+					app:matrot(-math.rad(th), x, y, z, 1)	-- 1 = view transform
+
+					app:mattrans(-.5, -.5, -.5)	-- undo app:drawVoxel recentering to [0,1]^3
+
+					-- and try to draw our object
+					local pushPalBlobIndex = app.ram.paletteBlobIndex
+					app.ram.paletteBlobIndex = self.paletteBlobIndex
+
+					app:drawVoxel(
+						self.meshPickVoxel.intval,
+						self.sheetBlobIndex
+					)
+					app.ram.paletteBlobIndex = pushPalBlobIndex
+
+					app:triBuf_flush()
+
+					gl.glViewport(0, 0, app.width, app.height)
+					gl.glDisable(gl.GL_DEPTH_TEST)
+
+					app:matMenuReset()
+					--self:guiSetClipRect(-1000, 16, 3000, 240)
+				end
+				popup:addChild(meshButton)
+			end
 		end
 	end
 
@@ -1258,6 +1267,9 @@ function EditVoxelMap:onCartLoad()
 	-- TODO init to max size of whatever blob is first loaded?
 	-- and refresh on blob change?
 	self.orbit.pos.z = 5
+
+	self.meshPick:refreshChildren()
+	self.orientationPick:refreshChildren()
 
 	self.undo:clear()
 end
