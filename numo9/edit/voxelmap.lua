@@ -209,14 +209,14 @@ function EditVoxelMap:init(args)
 					end,
 					events = {
 						mousedown = function(meshButton, e)
-							if e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
 								local thisTime = timer.getTime()
 								local doubleClickThreshold = 1	-- seconds
 								if thisTime - self.mousePickLastClickTime < doubleClickThreshold then
 									doubleClick = true
 								end
 								self.mousePickLastClickTime = thisTime
-							elseif e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
 								--if doubleClick then-- TODO fix double click
 								popup.visibility = 'hidden'
 
@@ -238,11 +238,13 @@ function EditVoxelMap:init(args)
 							local mouseHandled = alt or uikey
 							if mouseHandled then return end
 
-
 							if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
-								-- on release so we dont mess with paint mode
+								if popupField == 'orientationPick' then
+									self.voxCurSel.orientation = index
+								else
+									self.voxCurSel.mesh3DIndex = index
+								end
 
-								self.voxCurSel.intval = self.meshPickVoxel.intval
 								self:updateVoxCurSel()
 								popup.visibility = 'hidden'
 							end
