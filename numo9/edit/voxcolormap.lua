@@ -72,6 +72,10 @@ function EditVoxelMap:init(args)
 
 	self.palColorSel = PalColorSel{
 		owner = self,
+		getcolor = function() return self.selColorIndex end,
+		setcolor = function(value) self.selColorIndex = value end,
+		getoffset = function() return self.paletteOffset end,
+		setoffset = function(value) self.paletteOffset = value end,
 	}
 
 	local x, y = 6*8, 0
@@ -368,12 +372,6 @@ function EditVoxelMap:init(args)
 			set = function(private, self, k, v)
 				private[k] = v
 				self.paletteBlobSelect.textfield.value = tostring(v)
-			end,
-		},
-		selColorIndex = {
-			set = function(private, self, k, v)
-				private[k] = v
-				self:updateSelColorIndex()
 			end,
 		},
 	})

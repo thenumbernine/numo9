@@ -101,6 +101,10 @@ function EditSheet:init(args)
 
 	self.palColorSel = PalColorSel{
 		owner = self,
+		getcolor = function() return self.selColorIndex end,
+		setcolor = function(value) self.selColorIndex = value end,
+		getoffset = function() return self.paletteOffset end,
+		setoffset = function(value) self.paletteOffset = value end,
 	}
 
 	-- hflip, vflip, hrot, vrot
@@ -371,26 +375,6 @@ function EditSheet:init(args)
 			self.spriteDrawMode = result
 		end,
 	})
-
-	-- select palette color to draw
-	self:addChild(UILabel{
-		owner = self,
-		text = '#',
-		pos = {16, 112},
-		fgColorIndex = 13,
-		bgColorIndex = -1,
-	})
-	self.selColorIndexTextField = UITextField{
-		owner = self,
-		pos = {16+5, 112},
-		width = 15,
-		events = {
-			change = function(target, e)
-				self.selColorIndex = target.value
-			end,
-		},
-	}
-	self:addChild(self.selColorIndexTextField)
 
 	-- edit palette entries
 	self:addChild(UILabel{
@@ -780,7 +764,7 @@ function EditSheet:init(args)
 
 				-- refresh palette stuff too?
 				if self.paletteBlobIndex then	-- if it's been initialized...
-					self:updatePaletteSelIndexColor()
+					self:updateSelColorIndex()
 				end
 			end,
 		},
@@ -791,8 +775,8 @@ function EditSheet:init(args)
 				private[k] = 0xff & (tonumber(v) or private[k])
 
 				if private[k] ~= oldvalue then
-					self.selColorIndexTextField.value = tostring(private[k])
-					self:updatePaletteSelIndexColor()
+					self.palColorSel.selColorIndexTextField.value = tostring(private[k])
+					self:updateSelColorIndex()
 				end
 			end,
 		},
@@ -896,7 +880,7 @@ function EditSheet:setSpriteSelDown(x, y)
 end
 
 -- on changing C, R, G, B, A, call this to update all fields
-function EditSheet:updatePaletteSelIndexColor()
+function EditSheet:updateSelColorIndex()
 	local selColorValue = self:getPaletteSelIndexColor()
 
 	self.selColorValueTextField.value = ('%04X'):format(selColorValue)
@@ -925,7 +909,7 @@ function EditSheet:setPaletteSelIndexColor(selColorValue)
 	self:edit_pokew(selPaletteAddr, selColorValue)
 
 	-- change all C R G B A fields:
-	self:updatePaletteSelIndexColor()
+	self:updateSelColorIndex()
 end
 
 local selBorderColors = {0xfd, 0xfc}
@@ -1414,16 +1398,7 @@ function EditSheet:update()
 						self.isPaletteSwapping = false
 					end
 					self.selColorIndex = paletteIndex
-					self.paletteSelDown = paletteIndex
-				elseif leftButtonDown then
-					if self.paletteSelDown then
-						local move = paletteIndex - self.paletteSelDown
-						self.paletteOffset = 0xff & (self.paletteOffset - move)
-						self.paletteSelDown = 0xff & (paletteIndex - move)
-					end
 				else
-					self.paletteSelDown = nil
-
 					-- histogram info ... TODO when to recalculate it ...
 					if not self.hist then
 						self.hist = Quantize.buildHistogram(sheetRAM.image)
@@ -1478,7 +1453,7 @@ function EditSheet:popUndo(redo)
 		sheetBlob.ramgpu.dirtyCPU = true
 		paletteBlob.ramgpu.dirtyCPU = true
 
-		self:updatePaletteSelIndexColor()
+		self:updateSelColorIndex()
 	end
 end
 
