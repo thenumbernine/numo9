@@ -1911,6 +1911,8 @@ function AppVideo:drawSolidRect(
 		self.currentVideoMode.framebufferRAM:checkDirtyCPU()
 	end
 
+	self:setPaletteOffset(0)
+
 	if w < 0 then x,w = x+w,-w end
 	if h < 0 then y,h = y+h,-h end
 
@@ -1990,6 +1992,8 @@ function AppVideo:drawSolidTri3D(
 		self:triBuf_flush()
 		self.currentVideoMode.framebufferRAM:checkDirtyCPU()
 	end
+
+	self:setPaletteOffset(0)
 
 	local normalX, normalY, normalZ, tangentX, tangentY, tangentZ = calcNormalForTri(
 		x1, y1, z1, 0, 0,
@@ -2080,6 +2084,8 @@ function AppVideo:drawSolidLine3D(
 		self:triBuf_flush()
 		self.currentVideoMode.framebufferRAM:checkDirtyCPU()
 	end
+
+	self:setPaletteOffset(0)
 
 	colorIndex = math.floor(colorIndex or 12)
 

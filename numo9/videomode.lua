@@ -1851,7 +1851,7 @@ uniform sampler2D normalMapTex;
 //uniform sampler2D normalTex;		// cached sheetAndPalTex normalmap from heightmap from greyscale conversion of sheetAndPalTex
 
 
-uniform int paletteOffset;
+uniform uint paletteOffset;
 uniform int transparentIndex;
 uniform int spriteBit;
 uniform int spriteMask;
@@ -1917,7 +1917,7 @@ end ?>
 	bool borderOnly = (extra.x & 8u) != 0u;
 
 	uint colorIndex = (extra.x >> 8u) & 0xffu;
-	colorIndex += uint(paletteOffset);
+	colorIndex += paletteOffset;
 	colorIndex &= 0xFFu;
 
 	<?=fragType?> resultColor = colorIndexToFragColor(colorIndex);
@@ -1985,7 +1985,7 @@ end ?>
 	// if you discard based on alpha here then the bilinear interpolation that samples this 4x will cause unnecessary discards
 	bool forceTransparent = colorIndex == uint(transparentIndex);
 
-	colorIndex += uint(paletteOffset);
+	colorIndex += paletteOffset;
 	colorIndex &= 0xFFu;
 
 	<?=fragType?> resultColor = colorIndexToFragColor(colorIndex);
@@ -2084,7 +2084,7 @@ void tilemapShading(
 	// sheetTex is R8 indexing into our palette ...
 	uint colorIndex = texelFetch(sheetTex, tileTexTC, 0).r;
 
-	colorIndex += (palHi << 5) + uint(paletteOffset);
+	colorIndex += (palHi << 5) + paletteOffset;
 	colorIndex &= 0xFFu;
 
 	outColor = colorIndexToFragColor(colorIndex);
