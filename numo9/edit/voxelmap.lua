@@ -8,8 +8,8 @@ local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 local quatd = require 'vec-ffi.quatd'
 local Image = require 'image'
-local gl = require 'gl'
 local sdl = require 'sdl'
+local gl = require 'gl'
 
 local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
@@ -26,15 +26,19 @@ local UIRadio = require 'numo9.ui.radio'
 
 local numo9_rom = require 'numo9.rom'
 local spriteSize = numo9_rom.spriteSize
+local matArrType = numo9_rom.matArrType
 local voxelmapSizeType = numo9_rom.voxelmapSizeType
 local voxelMapEmptyValue = numo9_rom.voxelMapEmptyValue
-local matArrType = numo9_rom.matArrType
 local Voxel = numo9_rom.Voxel
 
 local numo9_blobs = require 'numo9.blobs'
 local blobClassForName = numo9_blobs.blobClassForName
-local BlobVoxelMap = assert.index(blobClassForName, 'voxelmap')
 
+local blobName = 'voxelmap'
+local blobClass = assert.index(blobClassForName, blobName)
+local blobIndexField = 'voxelmapBlobIndex'
+local blobSelectField = 'voxelmapBlobSelect'
+local emptyValue = voxelMapEmptyValue
 
 local uint8_t = ffi.typeof'uint8_t'
 local uint32_t = ffi.typeof'uint32_t'
@@ -59,11 +63,11 @@ function EditVoxelMap:init(args)
 	self.undo = Undo{
 		get = function()
 			return {
-				data = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]:toBinStr(),
+				data = self.app.blobs[blobName][self[blobIndexField]+1]:toBinStr(),
 			}
 		end,
 		changed = function(entry)
-			return entry.data ~= self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]:toBinStr()
+			return entry.data ~= self.app.blobs[blobName][self[blobIndexField]+1]:toBinStr()
 		end,
 	}
 
@@ -84,20 +88,20 @@ function EditVoxelMap:init(args)
 		end,
 	}
 
-	local x, y = 48, 0
+	local x, y = 6*8, 0
 
-	self.voxelmapBlobSelect = UIBlobSelect{
+	self[blobSelectField] = UIBlobSelect{
 		owner = self,
 		pos = {x, y},
+		blobName = blobName,
 		width = 18,		-- forwarded to its textfield
-		blobName = 'voxelmap',
 		valueTable = self,
-		valueKey = 'voxelmapBlobIndex',
+		valueKey = blobIndexField,
 		setValue = function(value)
 			self.undo:clear()
 		end,
 	}
-	self:addChild(self.voxelmapBlobSelect)
+	self:addChild(self[blobSelectField])
 	x = x + 19
 
 	self.sheetBlobSelect = UIBlobSelect{
@@ -397,93 +401,7 @@ function EditVoxelMap:init(args)
 	})
 	x = x + 6
 
-	do	-- if voxelmap then ... should I hide/show with valid voxelmap blob or nah?
-		--[[
-		self:addChild(UISpinner{
-			owner = self,
-			pos = {x, y},
-			tooltip = function()
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return '(you need to create a voxelmap blob first...)' end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				return 'width='..mapsize.x
-			end,
-			setValue = function(dx)
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				self:resizeVoxelmap(
-					math.max(1, mapsize.x + dx),
-					mapsize.y,
-					mapsize.z
-				)
-			end,
-		})
-		x = x + 11
-
-		self:addChild(UISpinner{
-			owner = self,
-			pos = {x, y},
-			tooltip = function()
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return '(you need to create a voxelmap blob first...)' end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				return 'height='..mapsize.y
-			end,
-			setValue = function(dx)
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				self:resizeVoxelmap(
-					mapsize.x,
-					math.max(1, mapsize.y + dx),
-					mapsize.z
-				)
-			end,
-		})
-		x = x + 11
-
-		self:addChild(UISpinner{
-			owner = self,
-			pos = {x, y},
-			tooltip = function()
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return '(you need to create a voxelmap blob first...)' end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				return 'depth='..mapsize.z
-			end,
-			setValue = function(dx)
-				local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-				if not voxelmap then return end
-				local mapsize = vec3d(
-						voxelmap:getWidth(),
-						voxelmap:getHeight(),
-						voxelmap:getDepth())
-				self:resizeVoxelmap(
-					mapsize.x,
-					mapsize.y,
-					math.max(1, mapsize.z + dx)
-				)
-			end,
-		})
-		x = x + 11
-		--]]
-		-- [[
+	do
 		self.resizePopup = UIWidget{
 			owner = self,
 			pos = {64,64},	-- TODO center
@@ -550,14 +468,14 @@ function EditVoxelMap:init(args)
 				pos = {10, 4*8},
 				text = 'ok',
 				events = {
+					mouseup = function(target, e) e:stopPropagation() end,
+					mousedown = function(target, e) e:stopPropagation() end,
+					mousemove = function(target, e) e:stopPropagation() end,
 					click = function(target, e)
 						e:stopPropagation()	-- don't fall thru to click on the screen
 
 						self.resizePopup.visibility = 'hidden'
-						--
-						local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-						assert(voxelmap, "wait how did you open this with no voxelmap selected?")
-						self:resizeVoxelmap(
+						self:resizeVoxBlob(
 							math.max(1, tonumber(self.resizePopup.widthText.value) or 0),
 							math.max(1, tonumber(self.resizePopup.heightText.value) or 0),
 							math.max(1, tonumber(self.resizePopup.depthText.value) or 0),
@@ -587,11 +505,11 @@ function EditVoxelMap:init(args)
 			tooltip = 'resize...',
 			events = {
 				click = function()
-					local voxelmap = self.app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-					if not voxelmap then return end
-					self.resizePopup.widthText.value = tostring(voxelmap:getWidth())
-					self.resizePopup.heightText.value = tostring(voxelmap:getHeight())
-					self.resizePopup.depthText.value = tostring(voxelmap:getDepth())
+					local voxblob = self.app.blobs[blobName][self[blobIndexField]+1]
+					if not voxblob then return end
+					self.resizePopup.widthText.value = tostring(voxblob:getWidth())
+					self.resizePopup.heightText.value = tostring(voxblob:getHeight())
+					self.resizePopup.depthText.value = tostring(voxblob:getDepth())
 					self.resizePopup.widthOfsText.value = '0'
 					self.resizePopup.heightOfsText.value = '0'
 					self.resizePopup.depthOfsText.value = '0'
@@ -600,7 +518,6 @@ function EditVoxelMap:init(args)
 			},
 		})
 		x = x + 6
-		--]]
 
 		self.voxCurSelTextField = UITextField{
 			owner = self,
@@ -689,7 +606,7 @@ function EditVoxelMap:init(args)
 	})
 	x = x + 6
 
-	do --if voxelmap then
+	do --if voxblob then
 		local x = 0
 		local y = 8
 
@@ -757,7 +674,7 @@ function EditVoxelMap:init(args)
 						..assert.index({[-1]='-', [1]='+'}, pm),
 					events = {
 						click = function()
-							self.voxCurSel.orientation = BlobVoxelMap.orientationRotations[self.voxCurSel.orientation+1][axis+1][pm & 3]
+							self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+1][pm & 3]
 						end,
 					},
 				})
@@ -772,7 +689,7 @@ function EditVoxelMap:init(args)
 				tooltip = 'scale '..string.char(('x'):byte()+axis),
 				events = {
 					click = function()
-						self.voxCurSel.orientation = BlobVoxelMap.orientationRotations[self.voxCurSel.orientation+1][axis+4][1]
+						self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+4][1]
 					end,
 				},
 			})
@@ -782,13 +699,13 @@ function EditVoxelMap:init(args)
 
 	local function handleMapViewMouseEvent(mapView, e)
 		local app = self.app
-		local voxelmap = app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-		if not voxelmap then return end
+		local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+		if not voxblob then return end
 
 		local mapsize = vec3d(
-				voxelmap:getWidth(),
-				voxelmap:getHeight(),
-				voxelmap:getDepth())
+				voxblob:getWidth(),
+				voxblob:getHeight(),
+				voxblob:getDepth())
 		local mapbox = box3d(vec3d(0,0,0), mapsize)
 		local mapboxIE = box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
@@ -830,7 +747,7 @@ function EditVoxelMap:init(args)
 			for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
 				for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
 					for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-						local addr = voxelmap:getVoxelAddr(x,y,z)
+						local addr = voxblob:getVoxelAddr(x,y,z)
 						if addr then
 							-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
 							self.undo:pushContinuous()
@@ -846,12 +763,12 @@ function EditVoxelMap:init(args)
 		if self.drawMode == 'draw' then
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy single tile
 				if rightPress then
-					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+					drawVoxelBrush(emptyValue, npti:unpack())
 				end
 
 				if leftPress then
@@ -864,12 +781,12 @@ function EditVoxelMap:init(args)
 
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy single tile ... ? or not?
 				if rightPress then
-					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+					drawVoxelBrush(emptyValue, npti:unpack())
 				end
 
 				-- left press = paint on tile
@@ -885,7 +802,7 @@ function EditVoxelMap:init(args)
 					for z=math.max(cz-bz,0),math.min(cz+bz,mapsize.z-1) do
 						for y=math.max(cy-by,0),math.min(cy+by,mapsize.y-1) do
 							for x=math.max(cx-bx,0),math.min(cx+bx,mapsize.x-1) do
-								local addr = voxelmap:getVoxelAddr(x,y,z)
+								local addr = voxblob:getVoxelAddr(x,y,z)
 								if addr then
 									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
 									self.undo:pushContinuous()
@@ -902,12 +819,12 @@ function EditVoxelMap:init(args)
 		elseif self.drawMode == 'paint' then
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy single tile ... ? or not?
 				if rightPress then
-					drawVoxelBrush(voxelMapEmptyValue, npti:unpack())
+					drawVoxelBrush(emptyValue, npti:unpack())
 				end
 
 				-- left press = paint on tile, but only if its present
@@ -919,9 +836,9 @@ function EditVoxelMap:init(args)
 					for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
 						for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
 							for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-								local addr = voxelmap:getVoxelAddr(x,y,z)
+								local addr = voxblob:getVoxelAddr(x,y,z)
 								if addr
-								and app:peekl(addr) ~= voxelMapEmptyValue
+								and app:peekl(addr) ~= emptyValue
 								then
 									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
 									self.undo:pushContinuous()
@@ -937,7 +854,7 @@ function EditVoxelMap:init(args)
 
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy rectangular region
@@ -952,9 +869,9 @@ function EditVoxelMap:init(args)
 						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
 							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
 								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-									local addr = voxelmap:getVoxelAddr(i,j,k)
+									local addr = voxblob:getVoxelAddr(i,j,k)
 									if addr then	 -- TODO clamp bounds
-										self:edit_pokel(addr, voxelMapEmptyValue)
+										self:edit_pokel(addr, emptyValue)
 									end
 								end
 							end
@@ -976,7 +893,7 @@ function EditVoxelMap:init(args)
 						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
 							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
 								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-									local addr = voxelmap:getVoxelAddr(i,j,k)
+									local addr = voxblob:getVoxelAddr(i,j,k)
 									if addr then	 -- TODO clamp bounds
 										self:edit_pokel(addr, self.voxCurSel.intval)
 									end
@@ -1009,7 +926,7 @@ function EditVoxelMap:init(args)
 
 			-- right-click to paste on surface at pti / outside
 			if rightPress then
-				self:pasteAtCenter(voxelmap, pti, sideIndex)
+				self:pasteAtCenter(voxblob, pti, sideIndex)
 			end
 
 			-- npti / inside is intuitive for selection
@@ -1041,25 +958,25 @@ function EditVoxelMap:init(args)
 
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy single tile
 				if rightPress
 				and mapboxIE:contains(npti)
 				then
-					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					local addr = voxblob:getVoxelAddr(npti:unpack())
 					if addr then
 						self.undo:pushContinuous()
-						self:edit_pokel(addr, voxelMapEmptyValue)
+						self:edit_pokel(addr, emptyValue)
 					end
 				end
 
 				if leftPress then
-					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					local addr = voxblob:getVoxelAddr(npti:unpack())
 					if addr then
 						local srcColor = app:peekl(addr)
-						if srcColor ~= voxelMapEmptyValue
+						if srcColor ~= emptyValue
 						and srcColor ~= self.voxCurSel.intval
 						then
 							self.undo:push()
@@ -1073,7 +990,7 @@ function EditVoxelMap:init(args)
 								local pt = fillstack:remove()
 								for _,dir in ipairs(dirsForSide) do
 									local pt2 = pt + dir
-									local addr = voxelmap:getVoxelAddr(pt2:unpack())
+									local addr = voxblob:getVoxelAddr(pt2:unpack())
 									if addr	-- addr won't exist if it's oob
 									and app:peekl(addr) == srcColor
 									then
@@ -1089,17 +1006,17 @@ function EditVoxelMap:init(args)
 		elseif self.drawMode == 'surfacefill' then
 			if shift then
 				if leftDown then
-					self:dropper(voxelmap, npti:unpack())
+					self:dropper(voxblob, npti:unpack())
 				end
 			else
 				-- right click to destroy single tile
 				if rightPress
 				and mapboxIE:contains(npti)
 				then
-					local addr = voxelmap:getVoxelAddr(npti:unpack())
+					local addr = voxblob:getVoxelAddr(npti:unpack())
 					if addr then
 						self.undo:pushContinuous()
-						self:edit_pokel(addr, voxelMapEmptyValue)
+						self:edit_pokel(addr, emptyValue)
 					end
 				end
 
@@ -1107,7 +1024,7 @@ function EditVoxelMap:init(args)
 					-- figure out what side of the cube we're on ...
 					-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
 					-- needs to know what side you clicked on
-					-- these dirs match sideIndex in mesh3d and voxelmap except that sideIndex is 0-based
+					-- these dirs match sideIndex in mesh3d and voxblob except that sideIndex is 0-based
 					local dirs = table(dirsForSide)
 					if sideIndex == 0 or sideIndex == 1 then
 						dirs:remove(1)
@@ -1122,10 +1039,10 @@ function EditVoxelMap:init(args)
 					if #dirs ~= 4 then
 						print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
 					else
-						local addr = voxelmap:getVoxelAddr(npti:unpack())
+						local addr = voxblob:getVoxelAddr(npti:unpack())
 						if addr then
 							local srcColor = app:peekl(addr)
-							if srcColor ~= voxelMapEmptyValue
+							if srcColor ~= emptyValue
 							and srcColor ~= self.voxCurSel.intval
 							then
 								self.undo:push()
@@ -1140,11 +1057,11 @@ function EditVoxelMap:init(args)
 									for _,dir in ipairs(dirs) do
 										local pt2 = pt + dir
 
-										local nbhdAddr = voxelmap:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
+										local nbhdAddr = voxblob:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
 										if not nbhdAddr	-- oob means no addr means empty, so crawl along this surface
-										or app:peekl(nbhdAddr) == voxelMapEmptyValue -- is really empty value
+										or app:peekl(nbhdAddr) == emptyValue -- is really empty value
 										then
-											local addr = voxelmap:getVoxelAddr(pt2:unpack())
+											local addr = voxblob:getVoxelAddr(pt2:unpack())
 											if addr	-- addr won't exist if it's oob
 											and app:peekl(addr) == srcColor
 											then
@@ -1185,12 +1102,11 @@ function EditVoxelMap:init(args)
 	end
 	self:addChild(self.mapView)
 
-
 	require 'numo9.ui.addgetset'(self, {
-		voxelmapBlobIndex = {
+		[blobIndexField] = {
 			set = function(private, self, k, v)
 				private[k] = v
-				self.voxelmapBlobSelect.textfield.value = tostring(v)
+				self[blobSelectField].textfield.value = tostring(v)
 			end,
 		},
 		sheetBlobIndex = {
@@ -1224,7 +1140,7 @@ end
 function EditVoxelMap:onCartLoad()
 	self.menuUseLighting = false
 	self.menuUseCullFace = 0	-- 0 = no, 1 = back, 2 = front
-	self.voxelmapBlobIndex = 0
+	self[blobIndexField] = 0
 	self.sheetBlobIndex = 0
 	self.paletteBlobIndex = 0
 
@@ -1244,8 +1160,8 @@ function EditVoxelMap:onCartLoad()
 	self.meshPickVoxel = Voxel()
 
 	self.orbit = Orbit(self.app)
-	-- TODO init to max size of whatever blob is first loaded?
-	-- and refresh on blob change?
+	-- TODO init to max size of whatever voxblob is first loaded?
+	-- and refresh on voxblob change?
 	self.orbit.pos.z = 5
 
 	-- TODO this if #blobs.mesh3d ever changes
@@ -1302,7 +1218,7 @@ local function lineBoxDist(box, linePt, lineDir, inside)
 			end
 		end
 	end
-	-- same as in mesh3d and voxelmap
+	-- same as in mesh3d and voxblob
 	-- sideIndex is 0-5
 	-- bit 0 = negative direction bit
 	-- bits 1:2 = 0-2 for xyz, which direction the side is facing
@@ -1366,12 +1282,12 @@ function EditVoxelMap:update()
 
 	local shift = app:key'lshift' or app:key'rshift'
 
-	local voxelmap = app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-	local mapsize = voxelmap
+	local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+	local mapsize = voxblob
 		and vec3d(
-			voxelmap:getWidth(),
-			voxelmap:getHeight(),
-			voxelmap:getDepth())
+			voxblob:getWidth(),
+			voxblob:getHeight(),
+			voxblob:getDepth())
 	local mapbox = mapsize and box3d(vec3d(0,0,0), mapsize)
 	local mapboxIE = mapsize and box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
@@ -1400,7 +1316,7 @@ function EditVoxelMap:update()
 	end
 --]]
 
-	if voxelmap then
+	if voxblob then
 
 		-- init lighting before beginDraw() so that we get the clear depth call that will clear the lighting as well
 		local pushHD2DFlags = app.ram.HD2DFlags
@@ -1453,18 +1369,18 @@ function EditVoxelMap:update()
 		local pushPalBlobIndex = app.ram.paletteBlobIndex
 		app.ram.paletteBlobIndex = self.paletteBlobIndex
 		app:drawVoxelMap(
-			self.voxelmapBlobIndex,
+			self[blobIndexField],
 			self.sheetBlobIndex
 		)
 		app.ram.paletteBlobIndex = pushPalBlobIndex
 
 		-- TODO this goes way too slow
 		if self.wireframe then
-			local v = voxelmap:getVoxelDataRAMPtr()
+			local v = voxblob:getVoxelDataRAMPtr()
 			for k=0,mapsize.z-1 do
 				for j=0,mapsize.y-1 do
 					for i=0,mapsize.x-1 do
-						if v.intval ~= voxelMapEmptyValue then
+						if v.intval ~= emptyValue then
 							self:drawBox(box3d(vec3d(i,j,k), vec3d(i,j,k)+1), 0xa)
 						end
 						v = v + 1
@@ -1519,10 +1435,10 @@ function EditVoxelMap:update()
 			if mapbox:contains(mousePos) then
 				local npti = mousePos:map(math.floor)
 				local pti = npti:clone()
-				-- then march through the voxelmap
+				-- then march through the voxblob
 				while true do
-					local vaddr = voxelmap:getVoxelAddr(npti:unpack())
-					if vaddr and app:peekl(vaddr) ~= voxelMapEmptyValue then
+					local vaddr = voxblob:getVoxelAddr(npti:unpack())
+					if vaddr and app:peekl(vaddr) ~= emptyValue then
 						break
 					end
 
@@ -1597,7 +1513,7 @@ function EditVoxelMap:update()
 
 	---------------- KEYBOARD ----------------
 
-	if voxelmap then
+	if voxblob then
 		-- wasd should have been esdf ...
 		-- home row!
 		if app:key'w' then
@@ -1689,8 +1605,8 @@ function EditVoxelMap:update()
 					for z=0,size.z-1 do
 						for y=0,size.y-1 do
 							for x=0,size.x-1 do
-								local v = voxelmap:getVoxelBlobPtr(x + min.x, y + min.y, z + min.z)
-								o:emplace_back()[0] = v and v.intval or voxelMapEmptyValue
+								local v = voxblob:getVoxelBlobPtr(x + min.x, y + min.y, z + min.z)
+								o:emplace_back()[0] = v and v.intval or emptyValue
 							end
 						end
 					end
@@ -1706,9 +1622,9 @@ function EditVoxelMap:update()
 						for z=0,size.z-1 do
 							for y=0,size.y-1 do
 								for x=0,size.x-1 do
-									local addr = voxelmap:getVoxelAddr(x + min.x, y + min.y, z + min.z)
+									local addr = voxblob:getVoxelAddr(x + min.x, y + min.y, z + min.z)
 									if addr then	 -- TODO clamp bounds
-										self:edit_pokel(addr, voxelMapEmptyValue)
+										self:edit_pokel(addr, emptyValue)
 									end
 								end
 							end
@@ -1716,7 +1632,7 @@ function EditVoxelMap:update()
 					end
 				end
 			elseif app:keyp'v' then
-				self:pasteAtCenter(voxelmap, vec3d(
+				self:pasteAtCenter(voxblob, vec3d(
 					(self.rectUp.x + self.rectDown.x) >> 1,
 					(self.rectUp.y + self.rectDown.y) >> 1,
 					(self.rectUp.z + self.rectDown.z) >> 1))
@@ -1732,25 +1648,25 @@ function EditVoxelMap:update()
 	self:newUI_update()
 end
 
-function EditVoxelMap:dropper(voxelmap, x,y,z)
+function EditVoxelMap:dropper(voxblob, x,y,z)
 	local app = self.app
-	local sx = voxelmap:getWidth()
-	local sy = voxelmap:getHeight()
-	local sz = voxelmap:getDepth()
+	local sx = voxblob:getWidth()
+	local sy = voxblob:getHeight()
+	local sz = voxblob:getDepth()
 
 	if x < 0 or x >= sx
 	or y < 0 or y >= sy
 	or z < 0 or z >= sz
 	then return end
 
-	local addr = voxelmap:getVoxelAddr(x, y, z)
+	local addr = voxblob:getVoxelAddr(x, y, z)
 	if not addr then return end
 
 	local voxval = app:peekl(addr)
 	-- how about shift+click on an empty tile works
 	-- that way you can shift+click on the map border to quickly grab empty tile
 	-- sometimes you want it, i.e. when you're flood-filling empty tiles
-	--if voxval ~= voxelMapEmptyValue then
+	--if voxval ~= emptyValue then
 	self.voxCurSel.intval = voxval
 	self:updateVoxCurSel()
 	self.tileSel.pos.x = self.voxCurSel.tileXOffset
@@ -1760,7 +1676,7 @@ end
 
 -- if 'sideIndex' is defined (i.e. right-click select mode)
 -- then make sure the size is all on one side of 'sideIndex'
-function EditVoxelMap:pasteAtCenter(voxelmap, centerpos, sideIndex)
+function EditVoxelMap:pasteAtCenter(voxblob, centerpos, sideIndex)
 	local image = clip.image()
 	if not image then return end
 	if image.channels ~= 4 then
@@ -1797,7 +1713,7 @@ function EditVoxelMap:pasteAtCenter(voxelmap, centerpos, sideIndex)
 	for z=0,sz-1 do
 		for y=0,sy-1 do
 			for x=0,sx-1 do
-				local addr = voxelmap:getVoxelAddr(x + ofsx, y + ofsy, z + ofsz)
+				local addr = voxblob:getVoxelAddr(x + ofsx, y + ofsy, z + ofsz)
 				if addr then	 -- TODO clamp bounds
 					self:edit_pokel(addr, p[3 + x + sx * (y + sy * z)])
 				end
@@ -1806,14 +1722,14 @@ function EditVoxelMap:pasteAtCenter(voxelmap, centerpos, sideIndex)
 	end
 end
 
-function EditVoxelMap:resizeVoxelmap(nx, ny, nz, dx, dy, dz)
+function EditVoxelMap:resizeVoxBlob(nx, ny, nz, dx, dy, dz)
 	dx = dx or 0
 	dy = dy or 0
 	dz = dz or 0
 
 	local app = self.app
-	local voxelmap = app.blobs.voxelmap[self.voxelmapBlobIndex+1]
-	if not voxelmap then return end
+	local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+	if not voxblob then return end
 
 	self.undo:push()
 
@@ -1829,24 +1745,24 @@ function EditVoxelMap:resizeVoxelmap(nx, ny, nz, dx, dy, dz)
 				local srci = i - dx
 				local srcj = j - dy
 				local srck = k - dz
-				if srci >= 0 and srci < voxelmap:getWidth()
-				and srcj >= 0 and srcj < voxelmap:getHeight()
-				and srck >= 0 and srck < voxelmap:getDepth()
+				if srci >= 0 and srci < voxblob:getWidth()
+				and srcj >= 0 and srcj < voxblob:getHeight()
+				and srck >= 0 and srck < voxblob:getDepth()
 				then
 					-- TODO or ffi.copy per-row to speed things up
-					o:emplace_back()[0] = voxelmap:getVoxelDataBlobPtr()[
-						srci + voxelmap:getWidth() * (
-							srcj + voxelmap:getHeight() * srck
+					o:emplace_back()[0] = voxblob:getVoxelDataBlobPtr()[
+						srci + voxblob:getWidth() * (
+							srcj + voxblob:getHeight() * srck
 						)
 					].intval
 				else
-					o:emplace_back()[0] = voxelMapEmptyValue		-- default type ... of 0, right?
+					o:emplace_back()[0] = emptyValue		-- default type ... of 0, right?
 				end
 			end
 		end
 	end
 
-	self.app.blobs.voxelmap[self.voxelmapBlobIndex+1] = BlobVoxelMap(o:dataToStr())
+	self.app.blobs[blobName][self[blobIndexField]+1] = blobClass(o:dataToStr())
 
 	self:updateBlobChanges()
 end
@@ -1855,7 +1771,7 @@ function EditVoxelMap:popUndo(redo)
 	local app = self.app
 	local entry = self.undo:pop(redo)
 	if not entry then return end
-	app.blobs.voxelmap[self.voxelmapBlobIndex+1] = BlobVoxelMap(entry.data)
+	app.blobs[blobName][self[blobIndexField]+1] = blobClass(entry.data)
 	self:updateBlobChanges()
 end
 

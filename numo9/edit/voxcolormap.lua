@@ -8,6 +8,7 @@ local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 local quatd = require 'vec-ffi.quatd'
 local Image = require 'image'
+local sdl = require 'sdl'
 
 local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
@@ -22,6 +23,7 @@ local UITextField = require 'numo9.ui.textfield'
 local UIRadio = require 'numo9.ui.radio'
 
 local numo9_rom = require 'numo9.rom'
+local spriteSize = numo9_rom.spriteSize
 local matArrType = numo9_rom.matArrType
 local voxColorMapSizeType = numo9_rom.voxColorMapSizeType
 local voxColorMapEmptyValue = numo9_rom.voxColorMapEmptyValue
@@ -34,6 +36,9 @@ local blobClassForName = numo9_blobs.blobClassForName
 
 local blobName = 'voxcolormap'
 local blobClass = assert.index(blobClassForName, blobName)
+local blobIndexField = 'voxColorMapBlobIndex'
+local blobSelectField = 'voxColorMapBlobSelect'
+local emptyValue = voxColorMapEmptyValue
 
 local uint8_t = ffi.typeof'uint8_t'
 
@@ -59,11 +64,11 @@ function EditVoxelMap:init(args)
 	self.undo = Undo{
 		get = function()
 			return {
-				data = self.app.blobs[blobName][self.voxColorMapBlobIndex+1]:toBinStr(),
+				data = self.app.blobs[blobName][self[blobIndexField]+1]:toBinStr(),
 			}
 		end,
 		changed = function(entry)
-			return entry.data ~= self.app.blobs[blobName][self.voxColorMapBlobIndex+1]:toBinStr()
+			return entry.data ~= self.app.blobs[blobName][self[blobIndexField]+1]:toBinStr()
 		end,
 	}
 
@@ -81,22 +86,24 @@ function EditVoxelMap:init(args)
 
 	local x, y = 6*8, 0
 
-	self.voxColorMapBlobSelect = UIBlobSelect{
+	self[blobSelectField] = UIBlobSelect{
 		owner = self,
 		pos = {x, y},
 		blobName = blobName,
+		width = 18,		-- forwarded to its textfield
 		valueTable = self,
-		valueKey = 'voxColorMapBlobIndex',
+		valueKey = blobIndexField,
 		setValue = function(value)
 			self.undo:clear()
 		end,
 	}
-	self:addChild(self.voxColorMapBlobSelect)
+	self:addChild(self[blobSelectField])
 	x = x + 11
 
 	self.paletteBlobSelect = UIBlobSelect{
 		owner = self,
 		pos = {x, y},
+		width = 18,		-- forwarded to its textfield
 		blobName = 'palette',
 		valueTable = self,
 		valueKey = 'paletteBlobIndex',
@@ -174,14 +181,14 @@ function EditVoxelMap:init(args)
 				pos = {10, 4*8},
 				text = 'ok',
 				events = {
+					mouseup = function(target, e) e:stopPropagation() end,
+					mousedown = function(target, e) e:stopPropagation() end,
+					mousemove = function(target, e) e:stopPropagation() end,
 					click = function(target, e)
 						e:stopPropagation()	-- don't fall thru to click on the screen
 
 						self.resizePopup.visibility = 'hidden'
-						--
-						local voxColorMap = self.app.blobs[blobName][self.voxColorMapBlobIndex+1]
-						assert(voxColorMap, "wait how did you open this with no voxColorMap selected?")
-						self:resizeVoxColorMap(
+						self:resizeVoxBlob(
 							math.max(1, tonumber(self.resizePopup.widthText.value) or 0),
 							math.max(1, tonumber(self.resizePopup.heightText.value) or 0),
 							math.max(1, tonumber(self.resizePopup.depthText.value) or 0),
@@ -211,11 +218,11 @@ function EditVoxelMap:init(args)
 			tooltip = 'resize...',
 			events = {
 				click = function()
-					local voxColorMap = self.app.blobs[blobName][self.voxColorMapBlobIndex+1]
-					if not voxColorMap then return end
-					self.resizePopup.widthText.value = tostring(voxColorMap:getWidth())
-					self.resizePopup.heightText.value = tostring(voxColorMap:getHeight())
-					self.resizePopup.depthText.value = tostring(voxColorMap:getDepth())
+					local voxblob = self.app.blobs[blobName][self[blobIndexField]+1]
+					if not voxblob then return end
+					self.resizePopup.widthText.value = tostring(voxblob:getWidth())
+					self.resizePopup.heightText.value = tostring(voxblob:getHeight())
+					self.resizePopup.depthText.value = tostring(voxblob:getDepth())
 					self.resizePopup.widthOfsText.value = '0'
 					self.resizePopup.heightOfsText.value = '0'
 					self.resizePopup.depthOfsText.value = '0'
@@ -224,7 +231,6 @@ function EditVoxelMap:init(args)
 			},
 		})
 		x = x + 6
-		--]]
 
 		self.selColorIndexTextField = UITextField{
 			owner = self,
@@ -305,7 +311,7 @@ function EditVoxelMap:init(args)
 	})
 	x = x + 6
 
-	do --if voxColorMap then
+	do --if voxblob then
 		local x = 0
 		local y = 8
 
@@ -362,11 +368,416 @@ function EditVoxelMap:init(args)
 		x = x + 11 + 3
 	end
 
+	local function handleMapViewMouseEvent(mapView, e)
+		local app = self.app
+		local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+		if not voxblob then return end
+
+		local mapsize = vec3d(
+				voxblob:getWidth(),
+				voxblob:getHeight(),
+				voxblob:getDepth())
+		local mapbox = box3d(vec3d(0,0,0), mapsize)
+		local mapboxIE = box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
+
+		local leftPress, rightPress
+		local leftRelease, rightRelease
+		if e.type == 'mousedown' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftPress = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightPress = true
+			end
+		elseif e.type == 'mouseup' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftRelease = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightRelease = true
+			end
+		--elseif e.type == 'mousemove' then
+		-- if you want you can get the state here from e.sdl.motion.state
+		end
+
+		local mouseButtonState = sdl.SDL_GetMouseState(nil, nil)
+		local leftDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_LMASK
+		local rightDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_RMASK
+
+		local shift = app:key'lshift' or app:key'rshift'
+
+		local npti = self.npti
+		local pti = self.pti
+		local sideIndex = self.sideIndex
+		if not pti or not npti then return end	-- mouse-move when cursor is oob
+
+		-- only on click?
+		-- or how about mousedown as well?
+		-- but only when the voxel changes?
+		-- tough to make it not just keep stacking towards the view ...
+		local function drawVoxelBrush(vox, cx, cy, cz)
+			local b = self.penSize-1
+			for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
+				for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
+					for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
+						local addr = voxblob:getVoxelAddr(x,y,z)
+						if addr then
+							-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+							self.undo:pushContinuous()
+							-- TODO make this a callback for optional autotiling
+							self:edit_poke(addr, vox)
+						end
+					end
+				end
+			end
+		end
+
+		-- draw = place blocks per click
+		if self.drawMode == 'draw' then
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress then
+					drawVoxelBrush(emptyValue, npti:unpack())
+				end
+
+				if leftPress then
+					drawVoxelBrush(self.selColorIndex, pti:unpack())
+				end
+			end
+
+		-- like paint but changes empty voxels as well, and only does penSize extents perpendicular to click side.
+		elseif self.drawMode == 'orthodraw' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile ... ? or not?
+				if rightPress then
+					drawVoxelBrush(emptyValue, npti:unpack())
+				end
+
+				-- left press = paint on tile
+				-- like paint but also does non-empty
+				-- but only goes over extent in dir orthogonal to click face.
+				if leftDown then
+					local axis = sideIndex >> 1
+					local cx, cy, cz = npti:unpack()
+					local b = self.penSize - 1
+					local bx = axis == 0 and 0 or b
+					local by = axis == 1 and 0 or b
+					local bz = axis == 2 and 0 or b
+					for z=math.max(cz-bz,0),math.min(cz+bz,mapsize.z-1) do
+						for y=math.max(cy-by,0),math.min(cy+by,mapsize.y-1) do
+							for x=math.max(cx-bx,0),math.min(cx+bx,mapsize.x-1) do
+								local addr = voxblob:getVoxelAddr(x,y,z)
+								if addr then
+									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+									self.undo:pushContinuous()
+									-- TODO make this a callback for optional autotiling
+									self:edit_poke(addr, self.selColorIndex)
+								end
+							end
+						end
+					end
+				end
+			end
+
+		-- paint = draw on surface per mousedown
+		elseif self.drawMode == 'paint' then
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile ... ? or not?
+				if rightPress then
+					drawVoxelBrush(emptyValue, npti:unpack())
+				end
+
+				-- left press = paint on tile, but only if its present
+				-- for penSize==1 this is just writing 'npti' .. except at borders where 'npti' isnt within a solid.
+				-- but for any bigger I should verify tile is not empty before painting
+				if leftDown then
+					local cx, cy, cz = npti:unpack()
+					local b = self.penSize-1
+					for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
+						for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
+							for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
+								local addr = voxblob:getVoxelAddr(x,y,z)
+								if addr
+								and app:peek(addr) ~= emptyValue
+								then
+									-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
+									self.undo:pushContinuous()
+									-- TODO make this a callback for optional autotiling
+									self:edit_poke(addr, self.selColorIndex)
+								end
+							end
+						end
+					end
+				end
+			end
+		elseif self.drawMode == 'rect' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy rectangular region
+				-- don't push left and right at the same time ....
+				if rightPress then
+					-- use npti to dig one tile into the voxel
+					self.rectDown = npti:clone()
+					self.rectUp = npti:clone()
+				elseif rightRelease then
+					self.undo:push()
+					if self.rectDown then
+						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
+							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
+								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
+									local addr = voxblob:getVoxelAddr(i,j,k)
+									if addr then	 -- TODO clamp bounds
+										self:edit_poke(addr, emptyValue)
+									end
+								end
+							end
+						end
+					end
+					self.rectDown = nil
+					self.rectUp = nil
+				elseif rightDown then
+					self.rectUp = pti:clone()
+				end
+
+				if leftPress then
+					-- use pti to build on the surface
+					self.rectDown = pti:clone()
+					self.rectUp = pti:clone()
+				elseif leftRelease then
+					self.undo:push()
+					if self.rectDown then
+						for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
+							for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
+								for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
+									local addr = voxblob:getVoxelAddr(i,j,k)
+									if addr then	 -- TODO clamp bounds
+										self:edit_poke(addr, self.selColorIndex)
+									end
+								end
+							end
+						end
+					end
+					self.rectDown = nil
+					self.rectUp = nil
+				elseif leftDown then
+					self.rectUp = pti:clone()
+				end
+			end
+		elseif self.drawMode == 'select' then
+
+			-- show where paste would go if we have copied ... ?
+			-- only in select mode
+			-- TODO instead of saving 'lastCopySize' upon copy/cut
+			--  ... do a SDL on-copy event handler.
+			if self.lastCopySize then
+				local halfSize = (.5 * self.lastCopySize):map(math.floor)
+				self:drawBox(
+					box3d(
+						npti - halfSize,
+						npti - halfSize + self.lastCopySize
+					),
+					0x1d)
+			end
+
+
+			-- right-click to paste on surface at pti / outside
+			if rightPress then
+				self:pasteAtCenter(voxblob, pti, sideIndex)
+			end
+
+			-- npti / inside is intuitive for selection
+			-- but for pasting it is more intuitive to use pti / outside
+			if leftPress then
+				self.rectDown = npti:clone()
+				self.rectUp = npti:clone()
+			elseif leftRelease then
+			elseif leftDown then
+				if shift then
+					-- hold shift while moving to only grow rect area
+					local min = vec3d(
+						math.min(self.rectUp.x, self.rectDown.x, npti.x),
+						math.min(self.rectUp.y, self.rectDown.y, npti.y),
+						math.min(self.rectUp.z, self.rectDown.z, npti.z))
+					local max = vec3d(
+						math.max(self.rectUp.x, self.rectDown.x, npti.x),
+						math.max(self.rectUp.y, self.rectDown.y, npti.y),
+						math.max(self.rectUp.z, self.rectDown.z, npti.z))
+					-- hmm todo when you release shift, which one should have down and which should have up ...
+					-- TODO up should be closest to npti
+					self.rectDown:set(min:unpack())
+					self.rectUp:set(max:unpack())
+				else
+					self.rectUp = npti:clone()
+				end
+			end
+		elseif self.drawMode == 'fill' then
+
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress
+				and mapboxIE:contains(npti)
+				then
+					local addr = voxblob:getVoxelAddr(npti:unpack())
+					if addr then
+						self.undo:pushContinuous()
+						self:edit_poke(addr, emptyValue)
+					end
+				end
+
+				if leftPress then
+					local addr = voxblob:getVoxelAddr(npti:unpack())
+					if addr then
+						local srcColor = app:peek(addr)
+						if srcColor ~= emptyValue
+						and srcColor ~= self.selColorIndex
+						then
+							self.undo:push()
+
+							local fillstack = table()
+
+							self:edit_poke(addr, self.selColorIndex)
+
+							fillstack:insert(npti:clone())
+							while #fillstack > 0 do
+								local pt = fillstack:remove()
+								for _,dir in ipairs(dirsForSide) do
+									local pt2 = pt + dir
+									local addr = voxblob:getVoxelAddr(pt2:unpack())
+									if addr	-- addr won't exist if it's oob
+									and app:peek(addr) == srcColor
+									then
+										self:edit_poke(addr, self.selColorIndex)
+										fillstack:insert(pt2)
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		elseif self.drawMode == 'surfacefill' then
+			if shift then
+				if leftDown then
+					self:dropper(voxblob, npti:unpack())
+				end
+			else
+				-- right click to destroy single tile
+				if rightPress
+				and mapboxIE:contains(npti)
+				then
+					local addr = voxblob:getVoxelAddr(npti:unpack())
+					if addr then
+						self.undo:pushContinuous()
+						self:edit_poke(addr, emptyValue)
+					end
+				end
+
+				if leftPress then
+					-- figure out what side of the cube we're on ...
+					-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
+					-- needs to know what side you clicked on
+					-- these dirs match sideIndex in mesh3d and voxblob except that sideIndex is 0-based
+					local dirs = table(dirsForSide)
+					if sideIndex == 0 or sideIndex == 1 then
+						dirs:remove(1)
+						dirs:remove(1)
+					elseif sideIndex == 2 or sideIndex == 3 then
+						dirs:remove(3)
+						dirs:remove(3)
+					elseif sideIndex == 4 or sideIndex == 5 then
+						dirs:remove(5)
+						dirs:remove(5)
+					end
+					if #dirs ~= 4 then
+						print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
+					else
+						local addr = voxblob:getVoxelAddr(npti:unpack())
+						if addr then
+							local srcColor = app:peek(addr)
+							if srcColor ~= emptyValue
+							and srcColor ~= self.selColorIndex
+							then
+								self.undo:push()
+
+								local fillstack = table()
+
+								self:edit_poke(addr, self.selColorIndex)
+
+								fillstack:insert(npti:clone())
+								while #fillstack > 0 do
+									local pt = fillstack:remove()
+									for _,dir in ipairs(dirs) do
+										local pt2 = pt + dir
+
+										local nbhdAddr = voxblob:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
+										if not nbhdAddr	-- oob means no addr means empty, so crawl along this surface
+										or app:peek(nbhdAddr) == emptyValue -- is really empty value
+										then
+											local addr = voxblob:getVoxelAddr(pt2:unpack())
+											if addr	-- addr won't exist if it's oob
+											and app:peek(addr) == srcColor
+											then
+												self:edit_poke(addr, self.selColorIndex)
+												fillstack:insert(pt2)
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	self.mapView = UIWidget{
+		owner = self,
+		pos = {0, 2*spriteSize.y},
+		size = {9999, 9999},
+		tooltip = function()
+			local npti = self.npti
+			if not npti then return end
+			return npti.x..','..npti.y..','..npti.z
+		end,
+		events = {
+			mousedown = handleMapViewMouseEvent,
+			mouseup = handleMapViewMouseEvent,
+			mousemove = handleMapViewMouseEvent,
+		},
+	}
+	self.mapView:addEventListener('mousemove', function(mapView, e)
+		self.orbit:handleMouseMove()
+		e:stopPropagation()
+	end)
+	function self.mapView.draw(mapView)
+		-- TODO move editor update drawing into here
+	end
+	self:addChild(self.mapView)
+
 	require 'numo9.ui.addgetset'(self, {
-		voxColorMapBlobIndex = {
+		[blobIndexField] = {
 			set = function(private, self, k, v)
 				private[k] = v
-				self.voxColorMapBlobSelect.textfield.value = tostring(v)
+				self[blobSelectField].textfield.value = tostring(v)
 			end,
 		},
 		paletteBlobIndex = {
@@ -399,7 +810,7 @@ function EditVoxelMap:updateSelColorIndex()
 end
 
 function EditVoxelMap:onCartLoad()
-	self.voxColorMapBlobIndex = 0
+	self[blobIndexField] = 0
 	self.paletteBlobIndex = 0
 
 	self.moveSpeed = .3
@@ -416,8 +827,8 @@ function EditVoxelMap:onCartLoad()
 	self.paletteOffset = 0
 
 	self.orbit = Orbit(self.app)
-	-- TODO init to max size of whatever blob is first loaded?
-	-- and refresh on blob change?
+	-- TODO init to max size of whatever voxblob is first loaded?
+	-- and refresh on voxblob change?
 	self.orbit.pos.z = 5
 
 	self.undo:clear()
@@ -471,7 +882,7 @@ local function lineBoxDist(box, linePt, lineDir, inside)
 			end
 		end
 	end
-	-- same as in mesh3d and voxColorMap
+	-- same as in mesh3d and voxblob
 	-- sideIndex is 0-5
 	-- bit 0 = negative direction bit
 	-- bits 1:2 = 0-2 for xyz, which direction the side is facing
@@ -517,6 +928,12 @@ function EditVoxelMap:update()
 
 	self:newUI_realignChildren()
 
+	self.mapView.pos:set(0, 2*spriteSize.y)
+	self.mapView.size:set(
+		self.mapView.parent.size.x,
+		self.mapView.parent.size.y - 2*spriteSize.y
+	)
+
 	local orbit = self.orbit
 
 	-- this is going to draw the menu
@@ -529,16 +946,16 @@ function EditVoxelMap:update()
 
 	local shift = app:key'lshift' or app:key'rshift'
 
-	local voxColorMap = app.blobs[blobName][self.voxColorMapBlobIndex+1]
-	local mapsize = voxColorMap
+	local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+	local mapsize = voxblob
 		and vec3d(
-			voxColorMap:getWidth(),
-			voxColorMap:getHeight(),
-			voxColorMap:getDepth())
+			voxblob:getWidth(),
+			voxblob:getHeight(),
+			voxblob:getDepth())
 	local mapbox = mapsize and box3d(vec3d(0,0,0), mapsize)
 	local mapboxIE = mapsize and box3d(vec3d(0,0,0), mapsize-1)	-- mapbox, [incl,excl), for integer testing
 
-	if voxColorMap then
+	if voxblob then
 
 		-- init lighting before beginDraw() so that we get the clear depth call that will clear the lighting as well
 		local pushHD2DFlags = app.ram.HD2DFlags
@@ -589,7 +1006,7 @@ function EditVoxelMap:update()
 
 		-- set the current selected palette via RAM registry to self.paletteBlobIndex
 		app:drawVoxColorMap(
-			self.voxColorMapBlobIndex,
+			self[blobIndexField],
 			self.paletetBlobIndex
 		)
 
@@ -635,10 +1052,10 @@ function EditVoxelMap:update()
 			if mapbox:contains(mousePos) then
 				local npti = mousePos:map(math.floor)
 				local pti = npti:clone()
-				-- then march through the voxColorMap
+				-- then march through the voxblob
 				while true do
-					local vaddr = voxColorMap:getVoxelAddr(npti:unpack())
-					if vaddr and app:peek(vaddr) ~= voxColorMapEmptyValue then
+					local vaddr = voxblob:getVoxelAddr(npti:unpack())
+					if vaddr and app:peek(vaddr) ~= emptyValue then
 						break
 					end
 
@@ -662,351 +1079,12 @@ function EditVoxelMap:update()
 					end
 				end
 
+				self.npti = npti
+				self.pti = pti
+				self.sideIndex = sideIndex
+
 				-- show selection
 				self:drawBox(box3d(npti, npti+1), 0x1b)
-
-				if not handled then
-					-- only on click?
-					-- or how about mousedown as well?
-					-- but only when the voxel changes?
-					-- tough to make it not just keep stacking towards the view ...
-
-					local function drawVoxelBrush(vox, cx, cy, cz)
-						local b = self.penSize-1
-						for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
-							for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
-								for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-									local addr = voxColorMap:getVoxelAddr(x,y,z)
-									if addr then
-										-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-										self.undo:pushContinuous()
-										-- TODO make this a callback for optional autotiling
-										self:edit_poke(addr, vox)
-									end
-								end
-							end
-						end
-					end
-
-					-- draw = place blocks per click
-					if self.drawMode == 'draw' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxColorMapEmptyValue, npti:unpack())
-							end
-
-							if app:keyp'mouse_left' then
-								drawVoxelBrush(self.selColorIndex, pti:unpack())
-							end
-						end
-
-					-- like paint but changes empty voxels as well, and only does penSize extents perpendicular to click side.
-					elseif self.drawMode == 'orthodraw' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile ... ? or not?
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxColorMapEmptyValue, npti:unpack())
-							end
-
-							-- left press = paint on tile
-							-- like paint but also does non-empty
-							-- but only goes over extent in dir orthogonal to click face.
-							if app:key'mouse_left' then
-								local axis = sideIndex >> 1
-								local cx, cy, cz = npti:unpack()
-								local b = self.penSize - 1
-								local bx = axis == 0 and 0 or b
-								local by = axis == 1 and 0 or b
-								local bz = axis == 2 and 0 or b
-								for z=math.max(cz-bz,0),math.min(cz+bz,mapsize.z-1) do
-									for y=math.max(cy-by,0),math.min(cy+by,mapsize.y-1) do
-										for x=math.max(cx-bx,0),math.min(cx+bx,mapsize.x-1) do
-											local addr = voxColorMap:getVoxelAddr(x,y,z)
-											if addr then
-												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-												self.undo:pushContinuous()
-												-- TODO make this a callback for optional autotiling
-												self:edit_poke(addr, self.selColorIndex)
-											end
-										end
-									end
-								end
-							end
-						end
-
-					-- paint = draw on surface per mousedown
-					elseif self.drawMode == 'paint' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile ... ? or not?
-							if app:keyp'mouse_right' then
-								drawVoxelBrush(voxColorMapEmptyValue, npti:unpack())
-							end
-
-							-- left press = paint on tile, but only if its present
-							-- for penSize==1 this is just writing 'npti' .. except at borders where 'npti' isnt within a solid.
-							-- but for any bigger I should verify tile is not empty before painting
-							if app:key'mouse_left' then
-								local cx, cy, cz = npti:unpack()
-								local b = self.penSize-1
-								for z=math.max(cz-b,0),math.min(cz+b,mapsize.z-1) do
-									for y=math.max(cy-b,0),math.min(cy+b,mapsize.y-1) do
-										for x=math.max(cx-b,0),math.min(cx+b,mapsize.x-1) do
-											local addr = voxColorMap:getVoxelAddr(x,y,z)
-											if addr
-											and app:peek(addr) ~= voxColorMapEmptyValue
-											then
-												-- timer based so it shouldnt push multiple per drawVoxelBrush(), right?
-												self.undo:pushContinuous()
-												-- TODO make this a callback for optional autotiling
-												self:edit_poke(addr, self.selColorIndex)
-											end
-										end
-									end
-								end
-							end
-						end
-					elseif self.drawMode == 'rect' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy rectangular region
-							-- don't push left and right at the same time ....
-							if app:keyp'mouse_right' then
-								-- use npti to dig one tile into the voxel
-								self.rectDown = npti:clone()
-								self.rectUp = npti:clone()
-							elseif app:keyr'mouse_right' then
-								self.undo:push()
-								if self.rectDown then
-									for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
-										for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
-											for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-												local addr = voxColorMap:getVoxelAddr(i,j,k)
-												if addr then	 -- TODO clamp bounds
-													self:edit_poke(addr, voxColorMapEmptyValue)
-												end
-											end
-										end
-									end
-								end
-								self.rectDown = nil
-								self.rectUp = nil
-							elseif app:key'mouse_right' then
-								self.rectUp = pti:clone()
-							end
-
-							if app:keyp'mouse_left' then
-								-- use pti to build on the surface
-								self.rectDown = pti:clone()
-								self.rectUp = pti:clone()
-							elseif app:keyr'mouse_left' then
-								self.undo:push()
-								if self.rectDown then
-									for k=math.min(self.rectDown.z,pti.z),math.max(self.rectDown.z,pti.z) do
-										for j=math.min(self.rectDown.y,pti.y),math.max(self.rectDown.y,pti.y) do
-											for i=math.min(self.rectDown.x,pti.x),math.max(self.rectDown.x,pti.x) do
-												local addr = voxColorMap:getVoxelAddr(i,j,k)
-												if addr then	 -- TODO clamp bounds
-													self:edit_poke(addr, self.selColorIndex)
-												end
-											end
-										end
-									end
-								end
-								self.rectDown = nil
-								self.rectUp = nil
-							elseif app:key'mouse_left' then
-								self.rectUp = pti:clone()
-							end
-						end
-					elseif self.drawMode == 'select' then
-
-						-- show where paste would go if we have copied ... ?
-						-- only in select mode
-						-- TODO instead of saving 'lastCopySize' upon copy/cut
-						--  ... do a SDL on-copy event handler.
-						if self.lastCopySize then
-							local halfSize = (.5 * self.lastCopySize):map(math.floor)
-							self:drawBox(
-								box3d(
-									npti - halfSize,
-									npti - halfSize + self.lastCopySize
-								),
-								0x1d)
-						end
-
-
-						-- right-click to paste on surface at pti / outside
-						if app:keyp'mouse_right' then
-							self:pasteAtCenter(voxColorMap, pti, sideIndex)
-						end
-
-						-- npti / inside is intuitive for selection
-						-- but for pasting it is more intuitive to use pti / outside
-						if app:keyp'mouse_left' then
-							self.rectDown = npti:clone()
-							self.rectUp = npti:clone()
-						elseif app:keyr'mouse_left' then
-						elseif app:key'mouse_left' then
-							if shift then
-								-- hold shift while moving to only grow rect area
-								local min = vec3d(
-									math.min(self.rectUp.x, self.rectDown.x, npti.x),
-									math.min(self.rectUp.y, self.rectDown.y, npti.y),
-									math.min(self.rectUp.z, self.rectDown.z, npti.z))
-								local max = vec3d(
-									math.max(self.rectUp.x, self.rectDown.x, npti.x),
-									math.max(self.rectUp.y, self.rectDown.y, npti.y),
-									math.max(self.rectUp.z, self.rectDown.z, npti.z))
-								-- hmm todo when you release shift, which one should have down and which should have up ...
-								-- TODO up should be closest to npti
-								self.rectDown:set(min:unpack())
-								self.rectUp:set(max:unpack())
-							else
-								self.rectUp = npti:clone()
-							end
-						end
-					elseif self.drawMode == 'fill' then
-
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right'
-							and mapboxIE:contains(npti)
-							then
-								local addr = voxColorMap:getVoxelAddr(npti:unpack())
-								if addr then
-									self.undo:pushContinuous()
-									self:edit_poke(addr, voxColorMapEmptyValue)
-								end
-							end
-
-							if app:keyp'mouse_left' then
-								local addr = voxColorMap:getVoxelAddr(npti:unpack())
-								if addr then
-									local srcColor = app:peek(addr)
-									if srcColor ~= voxColorMapEmptyValue
-									and srcColor ~= self.selColorIndex
-									then
-										self.undo:push()
-
-										local fillstack = table()
-
-										self:edit_poke(addr, self.selColorIndex)
-
-										fillstack:insert(npti:clone())
-										while #fillstack > 0 do
-											local pt = fillstack:remove()
-											for _,dir in ipairs(dirsForSide) do
-												local pt2 = pt + dir
-												local addr = voxColorMap:getVoxelAddr(pt2:unpack())
-												if addr	-- addr won't exist if it's oob
-												and app:peek(addr) == srcColor
-												then
-													self:edit_poke(addr, self.selColorIndex)
-													fillstack:insert(pt2)
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					elseif self.drawMode == 'surfacefill' then
-						if shift then
-							if app:key'mouse_left' then
-								self:dropper(voxColorMap, npti:unpack())
-							end
-						else
-							-- right click to destroy single tile
-							if app:keyp'mouse_right'
-							and mapboxIE:contains(npti)
-							then
-								local addr = voxColorMap:getVoxelAddr(npti:unpack())
-								if addr then
-									self.undo:pushContinuous()
-									self:edit_poke(addr, voxColorMapEmptyValue)
-								end
-							end
-
-							if app:keyp'mouse_left' then
-								-- figure out what side of the cube we're on ...
-								-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
-								-- needs to know what side you clicked on
-								-- these dirs match sideIndex in mesh3d and voxColorMap except that sideIndex is 0-based
-								local dirs = table(dirsForSide)
-								if sideIndex == 0 or sideIndex == 1 then
-									dirs:remove(1)
-									dirs:remove(1)
-								elseif sideIndex == 2 or sideIndex == 3 then
-									dirs:remove(3)
-									dirs:remove(3)
-								elseif sideIndex == 4 or sideIndex == 5 then
-									dirs:remove(5)
-									dirs:remove(5)
-								end
-								if #dirs ~= 4 then
-									print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
-								else
-									local addr = voxColorMap:getVoxelAddr(npti:unpack())
-									if addr then
-										local srcColor = app:peek(addr)
-										if srcColor ~= voxColorMapEmptyValue
-										and srcColor ~= self.selColorIndex
-										then
-											self.undo:push()
-
-											local fillstack = table()
-
-											self:edit_poke(addr, self.selColorIndex)
-
-											fillstack:insert(npti:clone())
-											while #fillstack > 0 do
-												local pt = fillstack:remove()
-												for _,dir in ipairs(dirs) do
-													local pt2 = pt + dir
-
-													local nbhdAddr = voxColorMap:getVoxelAddr((pt2 + dirsForSide[1+sideIndex]):unpack())
-													if not nbhdAddr	-- oob means no addr means empty, so crawl along this surface
-													or app:peek(nbhdAddr) == voxColorMapEmptyValue -- is really empty value
-													then
-														local addr = voxColorMap:getVoxelAddr(pt2:unpack())
-														if addr	-- addr won't exist if it's oob
-														and app:peek(addr) == srcColor
-														then
-															self:edit_poke(addr, self.selColorIndex)
-															fillstack:insert(pt2)
-														end
-													end
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
 
 				if self.rectDown and self.rectUp then
 					self:drawBox(box3d(
@@ -1020,13 +1098,8 @@ function EditVoxelMap:update()
 							math.max(self.rectDown.z, self.rectUp.z)+1)
 					), 0x1c)
 				end
-
-				if not self.tooltip then
-					self:setTooltip(npti.x..','..npti.y..','..npti.z, mouseX-8, mouseY-8, 0xfc, 0)
-				end
 			end
 		end
-
 
 		if app.ram.cullFace ~= pushCullFace then
 			app.ram.cullFace = pushCullFace
@@ -1057,7 +1130,7 @@ function EditVoxelMap:update()
 
 	---------------- KEYBOARD ----------------
 
-	if voxColorMap then
+	if voxblob then
 		-- wasd should have been esdf ...
 		-- home row!
 		if app:key'w' then
@@ -1150,8 +1223,8 @@ function EditVoxelMap:update()
 					for z=0,size.z-1 do
 						for y=0,size.y-1 do
 							for x=0,size.x-1 do
-								local v = voxColorMap:getVoxelBlobPtr(x + min.x, y + min.y, z + min.z)
-								o:emplace_back()[0] = v or voxColorMapEmptyValue
+								local v = voxblob:getVoxelBlobPtr(x + min.x, y + min.y, z + min.z)
+								o:emplace_back()[0] = v or emptyValue
 							end
 						end
 					end
@@ -1167,9 +1240,9 @@ function EditVoxelMap:update()
 						for z=0,size.z-1 do
 							for y=0,size.y-1 do
 								for x=0,size.x-1 do
-									local addr = voxColorMap:getVoxelAddr(x + min.x, y + min.y, z + min.z)
+									local addr = voxblob:getVoxelAddr(x + min.x, y + min.y, z + min.z)
 									if addr then	 -- TODO clamp bounds
-										self:edit_poke(addr, voxColorMapEmptyValue)
+										self:edit_poke(addr, emptyValue)
 									end
 								end
 							end
@@ -1177,7 +1250,7 @@ function EditVoxelMap:update()
 					end
 				end
 			elseif app:keyp'v' then
-				self:pasteAtCenter(voxColorMap, vec3d(
+				self:pasteAtCenter(voxblob, vec3d(
 					(self.rectUp.x + self.rectDown.x) >> 1,
 					(self.rectUp.y + self.rectDown.y) >> 1,
 					(self.rectUp.z + self.rectDown.z) >> 1))
@@ -1193,32 +1266,32 @@ function EditVoxelMap:update()
 	self:newUI_update()
 end
 
-function EditVoxelMap:dropper(voxColorMap, x,y,z)
+function EditVoxelMap:dropper(voxblob, x,y,z)
 	local app = self.app
-	local sx = voxColorMap:getWidth()
-	local sy = voxColorMap:getHeight()
-	local sz = voxColorMap:getDepth()
+	local sx = voxblob:getWidth()
+	local sy = voxblob:getHeight()
+	local sz = voxblob:getDepth()
 
 	if x < 0 or x >= sx
 	or y < 0 or y >= sy
 	or z < 0 or z >= sz
 	then return end
 
-	local addr = voxColorMap:getVoxelAddr(x, y, z)
+	local addr = voxblob:getVoxelAddr(x, y, z)
 	if not addr then return end
 
 	local voxval = app:peek(addr)
 	-- how about shift+click on an empty tile works
 	-- that way you can shift+click on the map border to quickly grab empty tile
 	-- sometimes you want it, i.e. when you're flood-filling empty tiles
-	--if voxval ~= voxColorMapEmptyValue then
+	--if voxval ~= emptyValue then
 	self.selColorIndex = voxval
 	--end
 end
 
 -- if 'sideIndex' is defined (i.e. right-click select mode)
 -- then make sure the size is all on one side of 'sideIndex'
-function EditVoxelMap:pasteAtCenter(voxColorMap, centerpos, sideIndex)
+function EditVoxelMap:pasteAtCenter(voxblob, centerpos, sideIndex)
 	local image = clip.image()
 	if not image then return end
 	if image.channels ~= 4 then
@@ -1256,7 +1329,7 @@ function EditVoxelMap:pasteAtCenter(voxColorMap, centerpos, sideIndex)
 	for z=0,sz-1 do
 		for y=0,sy-1 do
 			for x=0,sx-1 do
-				local addr = voxColorMap:getVoxelAddr(x + ofsx, y + ofsy, z + ofsz)
+				local addr = voxblob:getVoxelAddr(x + ofsx, y + ofsy, z + ofsz)
 				if addr then	 -- TODO clamp bounds
 					self:edit_poke(addr, p[x + sx * (y + sy * z)])
 				end
@@ -1265,19 +1338,19 @@ function EditVoxelMap:pasteAtCenter(voxColorMap, centerpos, sideIndex)
 	end
 end
 
-function EditVoxelMap:resizeVoxColorMap(nx, ny, nz, dx, dy, dz)
+function EditVoxelMap:resizeVoxBlob(nx, ny, nz, dx, dy, dz)
 	dx = dx or 0
 	dy = dy or 0
 	dz = dz or 0
 
 	local app = self.app
-	local voxColorMap = app.blobs[blobName][self.voxColorMapBlobIndex+1]
-	if not voxColorMap then return end
+	local voxblob = app.blobs[blobName][self[blobIndexField]+1]
+	if not voxblob then return end
 
 	self.undo:push()
 
 	local o = vector(VoxColor)
-	o:resize(6)
+	o:resize(3 * ffi.sizeof(voxColorMapSizeType))	-- / ffi.sizeof(VoxColor)
 	ffi.cast(voxColorMapSizeType_p, o.v+0)[0] = nx
 	ffi.cast(voxColorMapSizeType_p, o.v+0)[1] = ny
 	ffi.cast(voxColorMapSizeType_p, o.v+0)[2] = nz
@@ -1287,24 +1360,24 @@ function EditVoxelMap:resizeVoxColorMap(nx, ny, nz, dx, dy, dz)
 				local srci = i - dx
 				local srcj = j - dy
 				local srck = k - dz
-				if srci >= 0 and srci < voxColorMap:getWidth()
-				and srcj >= 0 and srcj < voxColorMap:getHeight()
-				and srck >= 0 and srck < voxColorMap:getDepth()
+				if srci >= 0 and srci < voxblob:getWidth()
+				and srcj >= 0 and srcj < voxblob:getHeight()
+				and srck >= 0 and srck < voxblob:getDepth()
 				then
 					-- TODO or ffi.copy per-row to speed things up
-					o:emplace_back()[0] = voxColorMap:getVoxelDataBlobPtr()[
-						srci + voxColorMap:getWidth() * (
-							srcj + voxColorMap:getHeight() * srck
+					o:emplace_back()[0] = voxblob:getVoxelDataBlobPtr()[
+						srci + voxblob:getWidth() * (
+							srcj + voxblob:getHeight() * srck
 						)
 					]
 				else
-					o:emplace_back()[0] = voxColorMapEmptyValue		-- default type ... of 0, right?
+					o:emplace_back()[0] = emptyValue		-- default type ... of 0, right?
 				end
 			end
 		end
 	end
 
-	self.app.blobs[blobName][self.voxColorMapBlobIndex+1] = blobClass(o:dataToStr())
+	self.app.blobs[blobName][self[blobIndexField]+1] = blobClass(o:dataToStr())
 
 	self:updateBlobChanges()
 end
@@ -1313,7 +1386,7 @@ function EditVoxelMap:popUndo(redo)
 	local app = self.app
 	local entry = self.undo:pop(redo)
 	if not entry then return end
-	app.blobs[blobName][self.voxColorMapBlobIndex+1] = blobClass(entry.data)
+	app.blobs[blobName][self[blobIndexField]+1] = blobClass(entry.data)
 	self:updateBlobChanges()
 end
 
