@@ -908,22 +908,6 @@ function EditVoxelMap:init(args)
 				end
 			end
 		elseif self.drawMode == 'select' then
-
-			-- show where paste would go if we have copied ... ?
-			-- only in select mode
-			-- TODO instead of saving 'lastCopySize' upon copy/cut
-			--  ... do a SDL on-copy event handler.
-			if self.lastCopySize then
-				local halfSize = (.5 * self.lastCopySize):map(math.floor)
-				self:drawBox(
-					box3d(
-						npti - halfSize,
-						npti - halfSize + self.lastCopySize
-					),
-					0x1d)
-			end
-
-
 			-- right-click to paste on surface at pti / outside
 			if rightPress then
 				self:pasteAtCenter(voxblob, pti, sideIndex)
@@ -1480,6 +1464,22 @@ function EditVoxelMap:update()
 							math.max(self.rectDown.y, self.rectUp.y)+1,
 							math.max(self.rectDown.z, self.rectUp.z)+1)
 					), 0x1c)
+				end
+
+				if self.drawMode == 'select' then
+					-- show where paste would go if we have copied ... ?
+					-- only in select mode
+					-- TODO instead of saving 'lastCopySize' upon copy/cut
+					--  ... do a SDL on-copy event handler.
+					if self.lastCopySize then
+						local halfSize = (.5 * self.lastCopySize):map(math.floor)
+						self:drawBox(
+							box3d(
+								npti - halfSize,
+								npti - halfSize + self.lastCopySize
+							),
+							0x1d)
+					end
 				end
 			end
 		end
