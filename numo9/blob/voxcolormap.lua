@@ -569,12 +569,12 @@ end
 		if vk & bitmaskz == 0
 		and ck - 1 >= 0
 		then
-			self.chunks[chunkIndex + chunksStepz].dirtyCPU = true
+			self.chunks[chunkIndex - chunksStepz].dirtyCPU = true
 		end
 		if vk & bitmaskz == bitmaskz
 		and ck + 1 < chunksSizez
 		then
-			self.chunks[chunkIndex - chunksStepz].dirtyCPU = true
+			self.chunks[chunkIndex + chunksStepz].dirtyCPU = true
 		end
 
 		self.dirtyCPU = true
