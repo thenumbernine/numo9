@@ -1915,7 +1915,11 @@ end ?>
 <?=fragType?> solidShading(vec2 tc) {
 	bool round = (extra.x & 4u) != 0u;
 	bool borderOnly = (extra.x & 8u) != 0u;
+
 	uint colorIndex = (extra.x >> 8u) & 0xffu;
+	colorIndex += uint(paletteOffset);
+	colorIndex &= 0xFFu;
+
 	<?=fragType?> resultColor = colorIndexToFragColor(colorIndex);
 
 	// TODO think this through
@@ -2080,8 +2084,7 @@ void tilemapShading(
 	// sheetTex is R8 indexing into our palette ...
 	uint colorIndex = texelFetch(sheetTex, tileTexTC, 0).r;
 
-	// should I add paletteOffset here, or should paletteOffset be strictly for spr() ... and voxelmap() ... and brush() ... and mesh3d() ... and everything else but tilemap() ?
-	colorIndex += palHi << 5;
+	colorIndex += (palHi << 5) + uint(paletteOffset);
 	colorIndex &= 0xFFu;
 
 	outColor = colorIndexToFragColor(colorIndex);

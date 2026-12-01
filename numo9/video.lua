@@ -3776,7 +3776,7 @@ function AppVideo:drawVoxelMap(
 	self:setSpriteMask(0xff)
 
 	self:triBuf_prepAddTri(paletteTex, sheetTex, tilemapTex, animSheetTex)	-- make sure textures are set
-	voxelmap:drawMesh(self, paletteOffset)
+	voxelmap:drawMesh(self)
 	--]]
 
 	framebufferRAM.dirtyGPU = true
@@ -3851,7 +3851,7 @@ function AppVideo:drawVoxColorMap(
 	self:setSpriteMask(0xff)
 
 	self:triBuf_prepAddTri(paletteTex, sheetTex, tilemapTex, animSheetTex)	-- make sure textures are set
-	voxColorMap:drawMesh(self, paletteOffset)
+	voxColorMap:drawMesh(self)
 
 	framebufferRAM.dirtyGPU = true
 	framebufferRAM.changedSinceDraw = true
