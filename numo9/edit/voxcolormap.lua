@@ -1007,7 +1007,8 @@ function EditVoxelMap:update()
 		-- set the current selected palette via RAM registry to self.paletteBlobIndex
 		app:drawVoxColorMap(
 			self[blobIndexField],
-			self.paletetBlobIndex
+			self.paletteBlobIndex,
+			self.paletteOffset
 		)
 
 		if not handled
