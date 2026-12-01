@@ -231,7 +231,6 @@ function EditVoxelMap:init(args)
 								else
 									self.voxCurSel.mesh3DIndex = index
 								end
-
 								self:updateVoxCurSel()
 							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
 								--if doubleClick then-- TODO fix double click
@@ -675,6 +674,7 @@ function EditVoxelMap:init(args)
 					events = {
 						click = function()
 							self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+1][pm & 3]
+							self:updateVoxCurSel()
 						end,
 					},
 				})
@@ -690,6 +690,7 @@ function EditVoxelMap:init(args)
 				events = {
 					click = function()
 						self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+4][1]
+						self:updateVoxCurSel()
 					end,
 				},
 			})
