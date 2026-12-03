@@ -108,335 +108,356 @@ function EditSheet:init(args)
 		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
 
-	-- hflip, vflip, hrot, vrot
-	self:addChild(UIButton{
-		owner = self,
-		text = 'H',
-		pos = {0, 96},
-		tooltip = 'hflip',
-		events = {
-			click = function()
-				local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
-				local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
-				local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
-				local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
-				for j=0,selh-1 do
-					local y = j + sely
-					for i=0,math.floor(selw/2)-1 do
-						local x1 = selx + i
-						local x2 = selx + (selw - 1 - i)
-						local p1 = self:getpixel(x1, y)
-						local p2 = self:getpixel(x2, y)
-						self:putpixel(x1, y, p2)
-						self:putpixel(x2, y, p1)
-					end
-				end
-			end,
-		},
-	})
-	self:addChild(UIButton{
-		owner = self,
-		text = 'V',
-		pos = {6, 96},
-		tooltip = 'vflip',
-		events = {
-			click = function()
-				local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
-				local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
-				local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
-				local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
-				for j=0,math.floor(selh/2)-1 do
-					local y1 = sely + j
-					local y2 = sely + (selh - 1 - j)
-					for i=0,selw-1 do
-						local x = selx + i
-						local p1 = self:getpixel(x, y1)
-						local p2 = self:getpixel(x, y2)
-						self:putpixel(x, y1, p2)
-						self:putpixel(x, y2, p1)
-					end
-				end
-			end,
-		},
-	})
-	self:addChild(UIButton{
-		owner = self,
-		text = 'L',
-		pos = {0, 104},
-		tooltip = 'rot-L',
-		events = {
-			click = function()
-				local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
-				local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
-				local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
-				local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
-				-- this is only guaranteed to work for a square ...
-				selw = math.min(selw, selh)
-				selh = selw
-				for j=0,math.floor(selh/2)-1 do
-					for i=0,math.floor(selw/2)-1 do
-						local x1, y1 = selx + i, sely + j
-						local x2, y2 = selx + (selw-1-j), sely + i
-						local x3, y3 = selx + (selw-1-i), sely + (selw-1-j)
-						local x4, y4 = selx + j, sely + (selw-1-i)
-						local p1 = self:getpixel(x1, y1)
-						local p2 = self:getpixel(x2, y2)
-						local p3 = self:getpixel(x3, y3)
-						local p4 = self:getpixel(x4, y4)
-						self:putpixel(x1, y1, p2)
-						self:putpixel(x2, y2, p3)
-						self:putpixel(x3, y3, p4)
-						self:putpixel(x4, y4, p1)
-					end
-				end
-			end,
-		},
-	})
-	self:addChild(UIButton{
-		owner = self,
-		text = 'R',
-		pos = {6, 104},
-		tooltip = 'rot-R',
-		events = {
-			click = function()
-				local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
-				local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
-				local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
-				local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
-				-- this is only guaranteed to work for a square ...
-				selw = math.min(selw, selh)
-				selh = selw
-				for j=0,math.floor(selh/2)-1 do
-					local y1 = sely + j
-					local y2 = sely + (selh - 1 - j)
-					for i=0,math.floor(selw/2)-1 do
-						local x1, y1 = selx + i, sely + j
-						local x2, y2 = selx + (selw-1-j), sely + i
-						local x3, y3 = selx + (selw-1-i), sely + (selw-1-j)
-						local x4, y4 = selx + j, sely + (selw-1-i)
-						local p1 = self:getpixel(x1, y1)
-						local p2 = self:getpixel(x2, y2)
-						local p3 = self:getpixel(x3, y3)
-						local p4 = self:getpixel(x4, y4)
-						self:putpixel(x1, y1, p4)
-						self:putpixel(x2, y2, p1)
-						self:putpixel(x3, y3, p2)
-						self:putpixel(x4, y4, p3)
-					end
-				end
-			end,
-		},
-	})
-
-	-- adjust pen size
-	self:addChild(UISpinner{
-		owner = self,
-		pos = {32, 104},
-		tooltip = function()
-			return 'pen size='..self.penSize
-		end,
-		setValue = function(dx)
-			self.penSize = math.clamp(self.penSize + dx, 1, 5)
-		end,
-	})
-
-
-
-	-- choose spriteBit
-	self:addChild(UILabel{
-		owner = self,
-		text = '#',
-		pos = {128+16+24, 12},
-		fgColorIndex = 13,
-		bgColorIndex = -1,
-	})
-	self.spriteBitTextField = UITextField{
-		owner = self,
-		pos = {128+16+24+5, 12},
-		width = 10,
-		events = {
-			change = function(target, e)
-				self.spriteBit = target.value
-			end,
-		},
-	}
-	self:addChild(self.spriteBitTextField)
-	self.spriteBitSpinner = UISpinner{
-		owner = self,
-		pos = {128+16+24, 20},
-		setValue = function(dx)
-			self.spriteBit = self.spriteBit + dx
-		end,
-	}
-	self:addChild(self.spriteBitSpinner)
-
-	-- choose spriteMask
-	self:addChild(UILabel{
-		owner = self,
-		text = '#',
-		pos = {128+16+24+32, 12},
-		fgColorIndex = 13,
-		bgColorIndex = -1,
-	})
-	self.spriteBitDepthTextField = UITextField{
-		owner = self,
-		pos = {128+16+24+32+5, 12},
-		width = 10,
-		events = {
-			change = function(target, e)
-				self.spriteBitDepth = target.value
-			end,
-		},
-	}
-	self:addChild(self.spriteBitDepthTextField)
-	self:addChild(UISpinner{
-		owner = self,
-		pos = {128+16+24+32, 20},
-		tooltip = function()
-			return 'bpp='..self.spriteBitDepth
-		end,
-		setValue = function(dx)
-			-- should I not let this exceed 8 - spriteBit ?
-			-- or should I wrap around bits and be really unnecessarily clever?
-			self.spriteBitDepth = self.spriteBitDepth + dx
-		end,
-	})
-
-	-- spritesheet pan vs select
-	self:addChild(UIRadio{
-		owner = self,
-		pos = {224, 12},
-		options = {'select', 'pan'},
-		getSelected = function()
-			return self.spritesheetEditMode
-		end,
-		setSelected = function(result)
-			self.spritesheetEditMode = result
-		end,
-	})
-
-	-- sprite edit area
-	local x = 2
-	local y = 12
-	self:addChild(UILabel{
-		owner = self,
-		text = '#',
-		pos = {x + 32, y},
-		fgColorIndex = 0xfd,
-		bgColorIndex = -1,
-	})
-
-	self.spriteSelIndexTextField = UITextField{
-		owner = self,
-		pos = {x + 32 + 5, y},
-		width = 20,
-		events = {
-			change = function(target, e)
-				local index = tonumber(target.value)
-				if not index then return end
-
-				-- hmm might be more cohesive to store a single index
-				self:setSpriteSelDown(
-					index % spriteSheetSizeInTiles.x,
-					(index - self.spriteSelDown.x) / spriteSheetSizeInTiles.x
-				)
-			end,
-		},
-	}
-	self:addChild(self.spriteSelIndexTextField)
-
 	-- sprite edit method
 	local x = 32
 	local y = 96
-	self:addChild(UIRadio{
-		owner = self,
-		pos = {x, y},
-		options = {'draw', 'dropper', 'fill', 'pan'},
-		getSelected = function()
-			return self.spriteDrawMode
-		end,
-		setSelected = function(result)
-			self.spriteDrawMode = result
-		end,
-	})
 
-	self:addChild(UICheckbox{
-		owner = self,
-		pos = {112, 32},
-		text = 'P',
-		tooltip = function()
-			return 'Paste Keeps Pal='..tostring(self.pasteKeepsPalette)
-		end,
-		valueTable = self,
-		valueKey = 'pasteKeepsPalette',
-	})
-	self:addChild(UICheckbox{
-		owner = self,
-		pos = {112, 42},
-		text = 'A',
-		tooltip = function()
-			return 'Paste Transparent='..tostring(self.pasteTransparent)
-		end,
-		valueTable = self,
-		valueKey = 'pasteTransparent',
-	})
-
-	self:addChild(UITextField{
-		owner = self,
-		pos = {80, 32},
-		width = 4*8,
-		tooltip = function()
-			return 'paste target # colors='..self.pasteTargetNumColors
-		end,
-		events = {
-			focus = function(target, e)
-				target.value = tostring(self.pasteTargetNumColors)
-			end,
-			change = function(target, e)
-				self.pasteTargetNumColors = tonumber(target.value) or 0
-			end,
-		},
-	})
 
 	-- TODO button for cut copy and paste as well?
 
 	-- flags ... ???
+	do
+		local x, y = 56, 0
 
-	self.sheetBlobSelect = UIBlobSelect{
-		owner = self,
-		pos = {80, 0},
-		blobName = 'sheet',
-		valueTable = self,
-		valueKey = 'sheetBlobIndex',
-		setValue = function(value)
-			-- for now only one undo per sheet/palette at a time
-			self.undo:clear()
-		end,
-	}
-	self:addChild(self.sheetBlobSelect)
+		self.sheetBlobSelect = UIBlobSelect{
+			owner = self,
+			pos = {x, y},
+			blobName = 'sheet',
+			width = 18,
+			valueTable = self,
+			valueKey = 'sheetBlobIndex',
+			setValue = function(value)
+				-- for now only one undo per sheet/palette at a time
+				self.undo:clear()
+			end,
+		}
+		self:addChild(self.sheetBlobSelect)
+		x = x + 19
 
-	self.paletteBlobSelect = UIBlobSelect{
-		owner = self,
-		pos = {96, 0},
-		blobName = 'palette',
-		valueTable = self,
-		valueKey = 'paletteBlobIndex',
-		setValue = function()
-			-- for now only one undo per sheet/palette at a time
-			self.undo:clear()
-		end,
-	}
-	self:addChild(self.paletteBlobSelect)
+		self.paletteBlobSelect = UIBlobSelect{
+			owner = self,
+			pos = {x, y},
+			width = 18,
+			blobName = 'palette',
+			valueTable = self,
+			valueKey = 'paletteBlobIndex',
+			setValue = function()
+				-- for now only one undo per sheet/palette at a time
+				self.undo:clear()
+			end,
+		}
+		self:addChild(self.paletteBlobSelect)
+		x = x + 19
+
+		self:addChild(self.palColorSel:makeButton{
+			buttonPos = {x, y},
+		})
+		x = x + 7
+
+		self.spriteSelIndexTextField = UITextField{
+			owner = self,
+			pos = {x, y},
+			width = 18,
+			tooltip = function()
+				return 'sprite='..(self.spriteSelDown.x | (self.spriteSelDown.y << 5))
+			end,
+			events = {
+				change = function(target, e)
+					local index = tonumber(target.value)
+					if not index then return end
+
+					-- hmm might be more cohesive to store a single index
+					self:setSpriteSelDown(
+						index % spriteSheetSizeInTiles.x,
+						(index - self.spriteSelDown.x) / spriteSheetSizeInTiles.x
+					)
+				end,
+			},
+		}
+		self:addChild(self.spriteSelIndexTextField)
+		x = x + 19
+
+
+		-- choose spriteMask
+		self:addChild(UISpinner{
+			owner = self,
+			pos = {x, y},
+			tooltip = function()
+				return 'bpp='..self.spriteBitDepth
+			end,
+			setValue = function(dx)
+				-- should I not let this exceed 8 - spriteBit ?
+				-- or should I wrap around bits and be really unnecessarily clever?
+				self.spriteBitDepth = self.spriteBitDepth + dx
+			end,
+		})
+		x = x + 13
+
+		self.spriteBitDepthTextField = UITextField{
+			owner = self,
+			pos = {x, y},
+			width = 10,
+			tooltip = function()
+				return 'bpp='..self.spriteBitDepth
+			end,
+			events = {
+				change = function(target, e)
+					self.spriteBitDepth = target.value
+				end,
+			},
+		}
+		self:addChild(self.spriteBitDepthTextField)
+		x = x + 11
+
+		self:addChild(UISpinner{
+			owner = self,
+			pos = {x, y},
+			tooltip = function()
+				return 'spriteBit='..self.spriteBit
+			end,
+			setValue = function(dx)
+				self.spriteBit = self.spriteBit + dx
+			end,
+		})
+		x = x + 13
+
+		-- choose spriteBit
+		self.spriteBitTextField = UITextField{
+			owner = self,
+			pos = {x, y},
+			width = 10,
+			tooltip = function()
+				return 'spriteBit='..self.spriteBit
+			end,
+			events = {
+				change = function(target, e)
+					self.spriteBit = target.value
+				end,
+			},
+		}
+		self:addChild(self.spriteBitTextField)
+		x = x + 11
+
+		x = x + 2
+		self:addChild(UICheckbox{
+			owner = self,
+			pos = {x, y},
+			text = 'P',
+			tooltip = function()
+				return 'Paste Keeps Pal='..tostring(self.pasteKeepsPalette)
+			end,
+			valueTable = self,
+			valueKey = 'pasteKeepsPalette',
+		})
+		x = x + 6
+
+		self:addChild(UICheckbox{
+			owner = self,
+			pos = {x, y},
+			text = 'A',
+			tooltip = function()
+				return 'Paste Transparent='..tostring(self.pasteTransparent)
+			end,
+			valueTable = self,
+			valueKey = 'pasteTransparent',
+		})
+		x = x + 6
+
+		self:addChild(UITextField{
+			owner = self,
+			pos = {x, y},
+			width = 18,
+			tooltip = function()
+				return 'paste target # colors='..self.pasteTargetNumColors
+			end,
+			events = {
+				focus = function(target, e)
+					target.value = tostring(self.pasteTargetNumColors)
+				end,
+				change = function(target, e)
+					self.pasteTargetNumColors = tonumber(target.value) or 0
+				end,
+			},
+		})
+		x = x + 19
+	end
+
+	do
+		local x, y = 24, 8
+
+		self:addChild(UIRadio{
+			owner = self,
+			pos = {x, y},
+			options = {'draw', 'dropper', 'fill', 'pan'},
+			getSelected = function()
+				return self.spriteDrawMode
+			end,
+			setSelected = function(result)
+				self.spriteDrawMode = result
+			end,
+		})
+		x = x + 6 * 4 + 2
+
+		self:addChild(UISpinner{
+			owner = self,
+			pos = {x, y},
+			tooltip = function()
+				return 'pen size='..self.penSize
+			end,
+			setValue = function(dx)
+				self.penSize = math.clamp(self.penSize + dx, 1, 5)
+			end,
+		})
+		x = x + 13
+
+
+		-- hflip, vflip, hrot, vrot
+		self:addChild(UIButton{
+			owner = self,
+			text = 'H',
+			pos = {x, y},
+			tooltip = 'hflip',
+			events = {
+				click = function()
+					local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
+					local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
+					local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
+					local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
+					for j=0,selh-1 do
+						local y = j + sely
+						for i=0,math.floor(selw/2)-1 do
+							local x1 = selx + i
+							local x2 = selx + (selw - 1 - i)
+							local p1 = self:getpixel(x1, y)
+							local p2 = self:getpixel(x2, y)
+							self:putpixel(x1, y, p2)
+							self:putpixel(x2, y, p1)
+						end
+					end
+				end,
+			},
+		})
+		x = x + 6
+		self:addChild(UIButton{
+			owner = self,
+			text = 'V',
+			pos = {x, y},
+			tooltip = 'vflip',
+			events = {
+				click = function()
+					local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
+					local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
+					local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
+					local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
+					for j=0,math.floor(selh/2)-1 do
+						local y1 = sely + j
+						local y2 = sely + (selh - 1 - j)
+						for i=0,selw-1 do
+							local x = selx + i
+							local p1 = self:getpixel(x, y1)
+							local p2 = self:getpixel(x, y2)
+							self:putpixel(x, y1, p2)
+							self:putpixel(x, y2, p1)
+						end
+					end
+				end,
+			},
+		})
+		x = x + 6
+		self:addChild(UIButton{
+			owner = self,
+			text = 'L',
+			pos = {x, y},
+			tooltip = 'rot-L',
+			events = {
+				click = function()
+					local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
+					local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
+					local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
+					local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
+					-- this is only guaranteed to work for a square ...
+					selw = math.min(selw, selh)
+					selh = selw
+					for j=0,math.floor(selh/2)-1 do
+						for i=0,math.floor(selw/2)-1 do
+							local x1, y1 = selx + i, sely + j
+							local x2, y2 = selx + (selw-1-j), sely + i
+							local x3, y3 = selx + (selw-1-i), sely + (selw-1-j)
+							local x4, y4 = selx + j, sely + (selw-1-i)
+							local p1 = self:getpixel(x1, y1)
+							local p2 = self:getpixel(x2, y2)
+							local p3 = self:getpixel(x3, y3)
+							local p4 = self:getpixel(x4, y4)
+							self:putpixel(x1, y1, p2)
+							self:putpixel(x2, y2, p3)
+							self:putpixel(x3, y3, p4)
+							self:putpixel(x4, y4, p1)
+						end
+					end
+				end,
+			},
+		})
+		x = x + 6
+		self:addChild(UIButton{
+			owner = self,
+			text = 'R',
+			pos = {x, y},
+			tooltip = 'rot-R',
+			events = {
+				click = function()
+					local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
+					local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
+					local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
+					local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
+					-- this is only guaranteed to work for a square ...
+					selw = math.min(selw, selh)
+					selh = selw
+					for j=0,math.floor(selh/2)-1 do
+						local y1 = sely + j
+						local y2 = sely + (selh - 1 - j)
+						for i=0,math.floor(selw/2)-1 do
+							local x1, y1 = selx + i, sely + j
+							local x2, y2 = selx + (selw-1-j), sely + i
+							local x3, y3 = selx + (selw-1-i), sely + (selw-1-j)
+							local x4, y4 = selx + j, sely + (selw-1-i)
+							local p1 = self:getpixel(x1, y1)
+							local p2 = self:getpixel(x2, y2)
+							local p3 = self:getpixel(x3, y3)
+							local p4 = self:getpixel(x4, y4)
+							self:putpixel(x1, y1, p4)
+							self:putpixel(x2, y2, p1)
+							self:putpixel(x3, y3, p2)
+							self:putpixel(x4, y4, p3)
+						end
+					end
+				end,
+			},
+		})
+		x = x + 6 + 2
+
+		-- spritesheet pan vs select
+		self:addChild(UIRadio{
+			owner = self,
+			pos = {x, y},
+			options = {'select', 'pan'},
+			getSelected = function()
+				return self.spritesheetEditMode
+			end,
+			setSelected = function(result)
+				self.spritesheetEditMode = result
+			end,
+		})
+		x = x + 6 * 2
+
+	end
+
+
 
 	self.spriteSheetPicker = SpriteSheetPicker{
 		owner = self,
 		pos = {0, 0},
 	}
 	self:addChild(self.spriteSheetPicker)
-
-	self:addChild(self.palColorSel:makeButton{
-		buttonPos = {128, 0},
-	})
 
 	self.uiRoot:addEventListener('keydown', function(root, e)
 		local app = self.app
@@ -657,7 +678,6 @@ function EditSheet:init(args)
 
 				-- only update if different
 				if private[k] ~= oldvalue then
-					self.spriteBitSpinner.tooltip = 'bit='..private[k]
 					self.spriteBitTextField.value = tostring(private[k])
 				end
 			end,
