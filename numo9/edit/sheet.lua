@@ -49,25 +49,6 @@ local dirs = {
 	{0,-1},
 }
 
--- TODO
-
-local SpriteSheetPicker = UIWidget:subclass()
-
-function SpriteSheetPicker:init(args)
-	SpriteSheetPicker.super.init(self, args)
-end
-
-function SpriteSheetPicker:draw(args)
-	SpriteSheetPicker.super.draw(self, args)
-end
-
-function SpriteSheetPicker:update(args)
-	SpriteSheetPicker.super.update(self, args)
-end
-
-
--- TODO also a widget for sprite paint region
-
 
 local EditSheet = require 'numo9.ui':subclass()
 
@@ -448,16 +429,171 @@ function EditSheet:init(args)
 			end,
 		})
 		x = x + 6 * 2
-
 	end
 
 
+	local function spriteEditAreaMouse(spriteEditArea, e)
+		local app = self.app
+		local sheetRAM = app.blobs.sheet[self.sheetBlobIndex+1].ramgpu
+		if not sheetRAM then return end
 
-	self.spriteSheetPicker = SpriteSheetPicker{
+		local leftPress, rightPress
+		local leftRelease, rightRelease
+		if e.type == 'mousedown' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftPress = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightPress = true
+			end
+		elseif e.type == 'mouseup' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftRelease = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightRelease = true
+			end
+		--elseif e.type == 'mousemove' then
+		-- if you want you can get the state here from e.sdl.motion.state
+		end
+
+		local mouseButtonState = sdl.SDL_GetMouseState(nil, nil)
+		local leftDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_LMASK
+		local rightDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_RMASK
+
+		local shift = app:key'lshift' or app:key'rshift'
+
+		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
+		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
+		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
+		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
+		local mouseX, mouseY = app.ram.mousePos:unpack()
+		local tx = math.floor((mouseX - spriteEditArea.ssbbox.min.x) / (spriteEditArea.ssbbox.max.x - spriteEditArea.ssbbox.min.x) * selw * 8 + selx * 8)
+		local ty = math.floor((mouseY - spriteEditArea.ssbbox.min.y) / (spriteEditArea.ssbbox.max.y - spriteEditArea.ssbbox.min.y) * selh * 8 + sely * 8)
+
+		if self.spriteDrawMode == 'draw'
+		or self.spriteDrawMode == 'dropper'
+		or self.spriteDrawMode == 'fill'
+		then
+			if leftDown then
+				if self.spriteDrawMode == 'dropper'
+				or (self.spriteDrawMode == 'draw' and shift)
+				or (self.spriteDrawMode == 'fill' and shift)
+				then
+					local c = self:getpixel(tx, ty)
+					if c then
+						self.selColorIndex = c + self.paletteOffset
+					end
+				elseif self.spriteDrawMode == 'draw' then
+					local tx0 = tx - math.floor(self.penSize / 2)
+					local ty0 = ty - math.floor(self.penSize / 2)
+					assert.eq(sheetRAM.image.buffer, sheetRAM.tex.data)
+					sheetRAM.tex:bind()
+					for dy=0,self.penSize-1 do
+						for dx=0,self.penSize-1 do
+							local tx = tx0 + dx
+							local ty = ty0 + dy
+							--[[ constrain to entire sheet (TODO flag for this option)
+							if tx >= 0 and tx < spriteSheetSize.x
+							and ty >= 0 and ty < spriteSheetSize.y
+							--]]
+							-- [[ constrain to current selection
+							local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
+							local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
+							local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
+							local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
+							if tx >= selx * spriteSize.x
+							and ty >= sely * spriteSize.y
+							and tx < (selx + selw) * spriteSize.x
+							and ty < (sely + selh) * spriteSize.y
+							--]]
+							then
+								self:putpixel(tx,ty)
+							end
+						end
+					end
+					sheetRAM.tex:unbind()
+				elseif self.spriteDrawMode == 'fill' then
+					local srcColor = self:getpixel(tx, ty)
+					if srcColor ~= self.selColorIndex then
+						local fillstack = table()
+						self:putpixel(tx, ty)
+						fillstack:insert{tx, ty}
+						while #fillstack > 0 do
+							local tx0, ty0 = table.unpack(fillstack:remove())
+							for _,dir in ipairs(dirs) do
+								local tx1, ty1 = tx0 + dir[1], ty0 + dir[2]
+								--[[ constrain to entire sheet (TODO flag for this option)
+								if tx1 >= 0 and tx1 < spriteSheetSize.x
+								and ty1 >= 0 and ty1 < spriteSheetSize.y
+								--]]
+								-- [[ constrain to current selection
+								local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
+								local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
+								local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
+								local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
+								if tx1 >= selx * spriteSize.x
+								and ty1 >= sely * spriteSize.y
+								and tx1 < (selx + selw) * spriteSize.x
+								and ty1 < (sely + selh) * spriteSize.y
+								--]]
+								and self:getpixel(tx1, ty1) == srcColor
+								then
+									self:putpixel(tx1, ty1)
+									fillstack:insert{tx1, ty1}
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	self.spriteEditArea = UIWidget{
 		owner = self,
-		pos = {0, 0},
+		pos = {0, 24},
+		size = {128, 128},
+		borderColorIndex = 12,
+		events = {
+			mousedown = spriteEditAreaMouse,
+			mouseup = spriteEditAreaMouse,
+			mousemove = spriteEditAreaMouse,
+		},
 	}
-	self:addChild(self.spriteSheetPicker)
+	self:addChild(self.spriteEditArea)
+	function self.spriteEditArea.draw(spriteEditArea)
+		UIWidget.draw(spriteEditArea)
+		local app = self.app
+
+		app:drawQuadTex(
+			app.paletteMenuTex,
+			app.checkerTex,
+			0, 0,												-- x y
+			spriteEditArea.size.x, spriteEditArea.size.y,		-- w h
+			0, 0,												-- tx ty
+			spriteEditArea.size.x<<3, spriteEditArea.size.y<<3)	-- tw th
+
+		local pushPalBlobIndex = app.ram.paletteBlobIndex
+		app.ram.paletteBlobIndex = self.paletteBlobIndex
+		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
+		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
+		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
+		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
+		app:drawQuad(
+			0, 0,
+			spriteEditArea.size.x, spriteEditArea.size.y,
+			selx * spriteSize.x + self.spritePanOffset.x,
+			sely * spriteSize.y + self.spritePanOffset.y,
+			selw * spriteSize.x,
+			selh * spriteSize.y,
+			0,								-- orientation2D
+			self.sheetBlobIndex,
+			self.paletteOffset,				-- paletteIndex
+			-1,								-- transparentIndex
+			self.spriteBit,					-- spriteBit
+			(1 << self.spriteBitDepth)-1	-- spriteMask
+		)
+		app.ram.paletteBlobIndex = pushPalBlobIndex
+	end
+
 
 	self.uiRoot:addEventListener('keydown', function(root, e)
 		local app = self.app
@@ -1003,71 +1139,9 @@ function EditSheet:update()
 		self.spritesheetPanPressed = false
 	end
 
-	-- sprite edit area
-	local x = 2
-	local y = 24
-	local w = 64
-	local h = 64
-	-- draw some pattern under the sprite so you can tell what's transparent
-	self:guiSetClipRect(x, y, w-1, h-1)
-	local function spriteCoordToFb(sX, sY)
-		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-		return
-			(sX - selx * spriteSize.x - self.spritePanOffset.x) / tonumber(selw * spriteSize.x) * w + x,
-			(sY - sely * spriteSize.y - self.spritePanOffset.y) / tonumber(selh * spriteSize.y) * h + y
-	end
-	do
-		local x1, y1 = spriteCoordToFb(0, 0)
-		local x2, y2 = spriteCoordToFb(spriteSheetSize:unpack())
-		app:drawQuadTex(
-			app.paletteMenuTex,
-			app.checkerTex,
-			x1, y1, x2-x1, y2-y1,	-- x y w h
-			0, 0, w*8, h*8)			-- tx ty tw th
-	end
 
-	local pushPalBlobIndex = app.ram.paletteBlobIndex
-	app.ram.paletteBlobIndex = self.paletteBlobIndex
-	do
-		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-		app:drawQuad(
-			x, y, w, h,
-			selx * spriteSize.x + self.spritePanOffset.x,
-			sely * spriteSize.y + self.spritePanOffset.y,
-			selw * spriteSize.x,
-			selh * spriteSize.y,
-			0,								-- orientation2D
-			self.sheetBlobIndex,
-			self.paletteOffset,				-- paletteIndex
-			-1,								-- transparentIndex
-			self.spriteBit,					-- spriteBit
-			(1 << self.spriteBitDepth)-1	-- spriteMask
-		)
-	end
-	app.ram.paletteBlobIndex = pushPalBlobIndex
 
-	-- since when is clipMax having problems?
-	--self:guiSetClipRect(0, 0, clipMax, clipMax)
-	self:guiSetClipRect(0, 0, 256, 256)
 
-	app:drawBorderRect(x-1, y-1, w+2, h+2, 0xd, nil, app.paletteMenuTex)
-
-	-- convert x y in framebuffer space to x y in sprite window space
-	local function fbToSpriteCoord(fbX, fbY)
-		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-		return
-			(fbX - x) / w * tonumber(selw * spriteSize.x) + selx * spriteSize.x + self.spritePanOffset.x,
-			(fbY - y) / h * tonumber(selh * spriteSize.y) + sely * spriteSize.y + self.spritePanOffset.y
-	end
 
 	local spritePanHandled
 	local function spritePan(press)
@@ -1090,91 +1164,6 @@ function EditSheet:update()
 					self.spritePanOffset.x = self.spritePanOffset.x - tx
 					self.spritePanOffset.y = self.spritePanOffset.y - ty
 					self.spritePanDownPos:set(mouseX, mouseY)
-				end
-			end
-		end
-	end
-
-	if self.spriteDrawMode == 'draw'
-	or self.spriteDrawMode == 'dropper'
-	or self.spriteDrawMode == 'fill'
-	then
-		if leftButtonDown
-		and mouseX >= x and mouseX < x + w
-		and mouseY >= y and mouseY < y + h
-		then
-			local tx, ty = fbToSpriteCoord(mouseX, mouseY)
-			tx = math.floor(tx)
-			ty = math.floor(ty)
-
-			if self.spriteDrawMode == 'dropper'
-			or (self.spriteDrawMode == 'draw' and shift)
-			or (self.spriteDrawMode == 'fill' and shift)
-			then
-				local c = self:getpixel(tx, ty)
-				if c then
-					self.selColorIndex = c + self.paletteOffset
-				end
-			elseif self.spriteDrawMode == 'draw' then
-				local tx0 = tx - math.floor(self.penSize / 2)
-				local ty0 = ty - math.floor(self.penSize / 2)
-				assert.eq(sheetRAM.image.buffer, sheetRAM.tex.data)
-				sheetRAM.tex:bind()
-				for dy=0,self.penSize-1 do
-					for dx=0,self.penSize-1 do
-						local tx = tx0 + dx
-						local ty = ty0 + dy
-						--[[ constrain to entire sheet (TODO flag for this option)
-						if tx >= 0 and tx < spriteSheetSize.x
-						and ty >= 0 and ty < spriteSheetSize.y
-						--]]
-						-- [[ constrain to current selection
-						local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-						local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-						local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-						local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-						if tx >= selx * spriteSize.x
-						and ty >= sely * spriteSize.y
-						and tx < (selx + selw) * spriteSize.x
-						and ty < (sely + selh) * spriteSize.y
-						--]]
-						then
-							self:putpixel(tx,ty)
-						end
-					end
-				end
-				sheetRAM.tex:unbind()
-			elseif self.spriteDrawMode == 'fill' then
-				local srcColor = self:getpixel(tx, ty)
-				if srcColor ~= self.selColorIndex then
-					local fillstack = table()
-					self:putpixel(tx, ty)
-					fillstack:insert{tx, ty}
-					while #fillstack > 0 do
-						local tx0, ty0 = table.unpack(fillstack:remove())
-						for _,dir in ipairs(dirs) do
-							local tx1, ty1 = tx0 + dir[1], ty0 + dir[2]
-							--[[ constrain to entire sheet (TODO flag for this option)
-							if tx1 >= 0 and tx1 < spriteSheetSize.x
-							and ty1 >= 0 and ty1 < spriteSheetSize.y
-							--]]
-							-- [[ constrain to current selection
-							local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-							local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-							local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-							local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-							if tx1 >= selx * spriteSize.x
-							and ty1 >= sely * spriteSize.y
-							and tx1 < (selx + selw) * spriteSize.x
-							and ty1 < (sely + selh) * spriteSize.y
-							--]]
-							and self:getpixel(tx1, ty1) == srcColor
-							then
-								self:putpixel(tx1, ty1)
-								fillstack:insert{tx1, ty1}
-							end
-						end
-					end
 				end
 			end
 		end
