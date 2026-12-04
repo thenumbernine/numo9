@@ -88,10 +88,7 @@ function EditSheet:init(args)
 		getSheetBlobIndex = function() return self.sheetBlobIndex end,
 		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
-
-	-- sprite edit method
-	local x = 32
-	local y = 96
+	self.palColorSel.popup.visibility = 'visible'
 
 
 	-- TODO button for cut copy and paste as well?
@@ -466,7 +463,8 @@ function EditSheet:init(args)
 		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
 		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
 		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-		local mouseX, mouseY = app.ram.mousePos:unpack()
+		local mouseX = tonumber(app.ram.mousePos.x)
+		local mouseY = tonumber(app.ram.mousePos.y)
 		local tx = math.floor((mouseX - spriteEditArea.ssbbox.min.x) / (spriteEditArea.ssbbox.max.x - spriteEditArea.ssbbox.min.x) * selw * 8 + selx * 8)
 		local ty = math.floor((mouseY - spriteEditArea.ssbbox.min.y) / (spriteEditArea.ssbbox.max.y - spriteEditArea.ssbbox.min.y) * selh * 8 + sely * 8)
 
@@ -616,7 +614,8 @@ function EditSheet:init(args)
 			return x, y
 		end
 
-		local mouseX, mouseY = app.ram.mousePos:unpack()
+		local mouseX = tonumber(app.ram.mousePos.x)
+		local mouseY = tonumber(app.ram.mousePos.y)
 
 		local leftPress, rightPress
 		local leftRelease, rightRelease
@@ -674,8 +673,8 @@ function EditSheet:init(args)
 					sheetView.scrollOffset.y = sheetView.scrollOffset.y + dy
 				end
 
-				local mouseWheelX = -e.sdl.wheel.x
-				local mouseWheelY = e.sdl.wheel.y
+				local mouseWheelX = -tonumber(e.sdl.wheel.x)
+				local mouseWheelY = tonumber(e.sdl.wheel.y)
 
 				local app = self.app
 				local shift = app:key'lshift' or app:key'rshift'
@@ -696,8 +695,8 @@ function EditSheet:init(args)
 					or mouseWheelY ~= 0
 					then
 						panWheel(
-							-spriteSize.x * mouseWheelX,
-							-spriteSize.y * mouseWheelY
+							-tonumber(spriteSize.x) * mouseWheelX,
+							-tonumber(spriteSize.y) * mouseWheelY
 						)
 					end
 				end
@@ -1128,6 +1127,8 @@ end
 
 function EditSheet:update()
 	local app = self.app
+
+	self.spriteEditArea.pos.x = self.uiRoot.size.x - self.spriteEditArea.size.x
 
 	self.sheetView.pos:set(0, 2*spriteSize.y)
 	self.sheetView.size:set(
