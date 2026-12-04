@@ -650,8 +650,20 @@ function EditSheet:init(args)
 				self.spriteSelUp.y = math.clamp(self.spriteSelUp.y, 0, spriteSheetSizeInTiles.x-1)
 			end
 		elseif self.spritesheetEditMode == 'pan'  then
-			if leftDown then
-				--spritesheetPan(leftPress)
+			if leftPress then
+				self.spritesheetPanDownPos:set(fbToSheetCoord(mouseX, mouseY))
+				self.spritesheetPanDownPos.x = math.floor(self.spritesheetPanDownPos.x)
+				self.spritesheetPanDownPos.y = math.floor(self.spritesheetPanDownPos.y)
+			elseif leftDown then
+				local tx, ty = fbToSheetCoord(mouseX, mouseY)
+				tx = math.floor(tx)
+				ty = math.floor(ty)
+				local tdx = tx - self.spritesheetPanDownPos.x
+				local tdy = ty - self.spritesheetPanDownPos.y
+				if tdx ~= 0 or tdy ~= 0 then
+					sheetView.scrollOffset.x = sheetView.scrollOffset.x - tdx * 8
+					sheetView.scrollOffset.y = sheetView.scrollOffset.y - tdy * 8
+				end
 			end
 		end
 	end
@@ -668,36 +680,32 @@ function EditSheet:init(args)
 			wheel = function(sheetView, e)
 				e:stopPropagation()
 
-				local function panWheel(dx,dy)	-- dx, dy in screen coords right?
-					sheetView.scrollOffset.x = sheetView.scrollOffset.x + dx
-					sheetView.scrollOffset.y = sheetView.scrollOffset.y + dy
-				end
-
-				local mouseWheelX = -tonumber(e.sdl.wheel.x)
-				local mouseWheelY = tonumber(e.sdl.wheel.y)
+				local wheelDX = -tonumber(e.sdl.wheel.x)
+				local wheelDY = tonumber(e.sdl.wheel.y)
 
 				local app = self.app
 				local shift = app:key'lshift' or app:key'rshift'
 				if shift then
-					if mouseWheelY ~= 0 then
-						panWheel(
-							.5 * (sheetView.ssbbox.max.x - sheetView.ssbbox.min.x) / sheetView.scale.x,
-							.5 * (sheetView.ssbbox.max.y - sheetView.ssbbox.min.x) / sheetView.scale.y)
-						local s = math.exp(.1 * mouseWheelY)
+					if wheelDY ~= 0 then
+						local mouseX = tonumber(app.ram.mousePos.x)
+						local mouseY = tonumber(app.ram.mousePos.y)
+						-- pan
+						sheetView.scrollOffset.x = sheetView.scrollOffset.x + .5 * (mouseX - sheetView.ssbbox.min.x) / sheetView.scale.x
+						sheetView.scrollOffset.y = sheetView.scrollOffset.y + .5 * (mouseY - sheetView.ssbbox.min.y) / sheetView.scale.y
+						-- scale
+						local s = math.exp(.1 * wheelDY)
 						sheetView.scale.x = sheetView.scale.x * s
 						sheetView.scale.y = sheetView.scale.y * s
-						panWheel(
-							-.5 * (sheetView.ssbbox.max.x - sheetView.ssbbox.min.x) / sheetView.scale.x,
-							-.5 * (sheetView.ssbbox.max.y - sheetView.ssbbox.min.x) / sheetView.scale.y)
+						-- undo pan
+						sheetView.scrollOffset.x = sheetView.scrollOffset.x - .5 * (mouseX - sheetView.ssbbox.min.x) / sheetView.scale.x
+						sheetView.scrollOffset.y = sheetView.scrollOffset.y - .5 * (mouseY - sheetView.ssbbox.min.y) / sheetView.scale.y
 					end
 				else
-					if mouseWheelX ~= 0
-					or mouseWheelY ~= 0
+					if wheelDX ~= 0
+					or wheelDY ~= 0
 					then
-						panWheel(
-							-tonumber(spriteSize.x) * mouseWheelX,
-							-tonumber(spriteSize.y) * mouseWheelY
-						)
+						sheetView.scrollOffset.x = sheetView.scrollOffset.x - tonumber(spriteSize.x) * wheelDX
+						sheetView.scrollOffset.y = sheetView.scrollOffset.y - tonumber(spriteSize.y) * wheelDY
 					end
 				end
 			end,
