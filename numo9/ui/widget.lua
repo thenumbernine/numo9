@@ -36,6 +36,7 @@ function UIWidget:init(args)
 	self.borderColorIndex = args.borderColorIndex
 	self.tooltip = args.tooltip
 	self.visibility = args.visibility
+	self.overflow = args.overflow
 
 	-- menu-space pos and size
 	self.pos = args.pos and vec2d(args.pos) or vec2d()
@@ -43,6 +44,13 @@ function UIWidget:init(args)
 	self.zIndex = args.zIndex	-- just use pos.z ?
 	-- screen-space pos and size
 	self.ssbbox = box2d()
+
+	-- root has this to do just this
+	-- textarea has .scroll also, i don't think it's for this
+	-- but i'm going to introduce this in general as a post-clip translate
+	self.scrollOffset = vec2d()
+	-- and this is just becauase
+	self.scale = vec2d(1,1)
 
 	self.children = table()
 	self.childrenInOrder = table()
@@ -195,6 +203,9 @@ function UIWidget:drawRecurse(root)
 		app:setClipRect(sx1, sy1, sx2 - sx1, sy2 - sy1)
 		--]]
 	end
+
+	app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
+	app:matscale(self.scale.x, self.scale.y)
 
 	self:draw()
 

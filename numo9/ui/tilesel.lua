@@ -90,8 +90,8 @@ function TileSelect:init(args)
 							local winY = 2 * spriteSize.y
 							local function fbToTileCoord(cx, cy)
 								return
-									(cx - winX) / (spriteSize.x * self.scale) + self.offset.x / spriteSize.x,
-									(cy - winY) / (spriteSize.y * self.scale) + self.offset.y / spriteSize.y
+									(cx - winX) / (spriteSize.x * self.popup.scale.x) + self.popup.scrollOffset.x / spriteSize.x,
+									(cy - winY) / (spriteSize.y * self.popup.scale.y) + self.popup.scrollOffset.y / spriteSize.y
 							end
 
 
@@ -101,8 +101,8 @@ function TileSelect:init(args)
 							local tx = tx1 - tx0
 							local ty = ty1 - ty0
 							if tx ~= 0 or ty ~= 0 then
-								self.offset.x = self.offset.x - tx * spriteSize.x
-								self.offset.y = self.offset.y - ty * spriteSize.y
+								self.popup.scrollOffset.x = self.popup.scrollOffset.x - tx * spriteSize.x
+								self.popup.scrollOffset.y = self.popup.scrollOffset.y - ty * spriteSize.y
 								self.panDownPos:set(mouseX, mouseY)
 							end
 						end
@@ -143,8 +143,8 @@ function TileSelect:init(args)
 				then return end
 
 				local function panWheel(dx,dy)	-- dx, dy in screen coords right?
-					self.offset.x = self.offset.x + dx
-					self.offset.y = self.offset.y + dy
+					self.popup.scrollOffset.x = self.popup.scrollOffset.x + dx
+					self.popup.scrollOffset.y = self.popup.scrollOffset.y + dy
 				end
 
 				local mouseWheelX = -e.sdl.wheel.x
@@ -155,9 +155,11 @@ function TileSelect:init(args)
 				if shift then
 					if mouseWheelY ~= 0 then
 						-- 128 is half 256 I guess, which is the sheet size in pixels I guess?
-						panWheel(128 / self.scale, 128 / self.scale)
-						self.scale = self.scale * math.exp(.1 * mouseWheelY)
-						panWheel(-128 / self.scale, -128 / self.scale)
+						panWheel(128 / self.popup.scale.x, 128 / self.popup.scale.y)
+						local s = math.exp(.1 * mouseWheelY)
+						self.popup.scale.x = self.popup.scale.x * s
+						self.popup.scale.y = self.popup.scale.y * s
+						panWheel(-128 / self.popup.scale.x, -128 / self.popup.scale.y)
 					end
 				else
 					if mouseWheelX ~= 0
@@ -216,8 +218,8 @@ function TileSelect:onCartLoad()
 	self.size = vec2i(1,1)		-- selected size, in tiles
 
 	self.panDownPos = vec2d()
-	self.offset = vec2d()	-- for panning
-	self.scale = 1			-- for zooming
+	self.popup.scrollOffset:set(0,0)
+	self.popup.scale:set(1,1)			-- for zooming
 end
 
 -- make a new-UI button:

@@ -433,6 +433,7 @@ function EditSheet:init(args)
 
 
 	local function spriteEditAreaMouse(spriteEditArea, e)
+		e:stopPropagation()
 		local app = self.app
 		local sheetRAM = app.blobs.sheet[self.sheetBlobIndex+1].ramgpu
 		if not sheetRAM then return end
@@ -550,12 +551,14 @@ function EditSheet:init(args)
 	self.spriteEditArea = UIWidget{
 		owner = self,
 		pos = {0, 24},
+		zIndex = 5,		-- draw over the sheetView
 		size = {128, 128},
 		borderColorIndex = 12,
 		events = {
 			mousedown = spriteEditAreaMouse,
 			mouseup = spriteEditAreaMouse,
 			mousemove = spriteEditAreaMouse,
+			click = spriteEditAreaMouse,
 		},
 	}
 	self:addChild(self.spriteEditArea)
@@ -595,7 +598,164 @@ function EditSheet:init(args)
 	end
 
 
-	self.uiRoot:addEventListener('keydown', function(root, e)
+	local function mapViewMouse(sheetView, e)
+		local app = self.app
+
+		-- works
+		local function fbToSheetCoord(x, y)
+			x = x - sheetView.ssbbox.min.x
+			y = y - sheetView.ssbbox.min.y
+			x = x / (app.height / 256)
+			y = y / (app.height / 256)
+			x = x + sheetView.scrollOffset.x
+			y = y + sheetView.scrollOffset.y
+			x = x / sheetView.scale.x
+			y = y / sheetView.scale.y
+			x = x / tonumber(spriteSize.x)
+			y = y / tonumber(spriteSize.y)
+			return x, y
+		end
+
+		local mouseX, mouseY = app.ram.mousePos:unpack()
+
+		local leftPress, rightPress
+		local leftRelease, rightRelease
+		if e.type == 'mousedown' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftPress = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightPress = true
+			end
+		elseif e.type == 'mouseup' then
+			if e.sdl.button.button == sdl.SDL_BUTTON_LEFT then
+				leftRelease = true
+			elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
+				rightRelease = true
+			end
+		--elseif e.type == 'mousemove' then
+		-- if you want you can get the state here from e.sdl.motion.state
+		end
+
+		local mouseButtonState = sdl.SDL_GetMouseState(nil, nil)
+		local leftDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_LMASK
+		local rightDown = 0 ~= mouseButtonState & sdl.SDL_BUTTON_RMASK
+
+
+		if self.spritesheetEditMode == 'select' then
+			if leftPress then
+				self:setSpriteSelDown(fbToSheetCoord(mouseX, mouseY))
+				self.spritePanOffset:set(0,0)
+			elseif leftDown then
+				self.spriteSelUp:set(fbToSheetCoord(mouseX, mouseY))
+				self.spriteSelUp.x = math.clamp(self.spriteSelUp.x, 0, spriteSheetSizeInTiles.x-1)
+				self.spriteSelUp.y = math.clamp(self.spriteSelUp.y, 0, spriteSheetSizeInTiles.x-1)
+			end
+		elseif self.spritesheetEditMode == 'pan'  then
+			if leftDown then
+				--spritesheetPan(leftPress)
+			end
+		end
+	end
+	self.sheetView = UIWidget{
+		owner = self,
+		pos = {0, 2*spriteSize.y},
+		size = {9999, 9999},
+		overflow = 'hidden',
+		--tooltip = function() end,
+		events = {
+			mouseup = mapViewMouse,
+			mousedown = mapViewMouse,
+			mousemove = mapViewMouse,
+			wheel = function(sheetView, e)
+				e:stopPropagation()
+
+				local function panWheel(dx,dy)	-- dx, dy in screen coords right?
+					sheetView.scrollOffset.x = sheetView.scrollOffset.x + dx
+					sheetView.scrollOffset.y = sheetView.scrollOffset.y + dy
+				end
+
+				local mouseWheelX = -e.sdl.wheel.x
+				local mouseWheelY = e.sdl.wheel.y
+
+				local app = self.app
+				local shift = app:key'lshift' or app:key'rshift'
+				if shift then
+					if mouseWheelY ~= 0 then
+						panWheel(
+							.5 * (sheetView.ssbbox.max.x - sheetView.ssbbox.min.x) / sheetView.scale.x,
+							.5 * (sheetView.ssbbox.max.y - sheetView.ssbbox.min.x) / sheetView.scale.y)
+						local s = math.exp(.1 * mouseWheelY)
+						sheetView.scale.x = sheetView.scale.x * s
+						sheetView.scale.y = sheetView.scale.y * s
+						panWheel(
+							-.5 * (sheetView.ssbbox.max.x - sheetView.ssbbox.min.x) / sheetView.scale.x,
+							-.5 * (sheetView.ssbbox.max.y - sheetView.ssbbox.min.x) / sheetView.scale.y)
+					end
+				else
+					if mouseWheelX ~= 0
+					or mouseWheelY ~= 0
+					then
+						panWheel(
+							-spriteSize.x * mouseWheelX,
+							-spriteSize.y * mouseWheelY
+						)
+					end
+				end
+			end,
+		},
+	}
+	function self.sheetView.draw(sheetView)
+		local app = self.app
+
+		app:drawQuadTex(
+			app.paletteMenuTex,
+			app.checkerTex,
+			0, 0, 256, 256,			-- x y w h
+			0, 0, 128, 128)			-- tx ty tw th
+
+		local pushPalBlobIndex = app.ram.paletteBlobIndex
+		app.ram.paletteBlobIndex = self.paletteBlobIndex
+
+		app:drawQuad(
+			0,		-- x
+			0,		-- y
+			256,	-- w
+			256,	-- h
+			0,		-- tx
+			0,		-- ty
+			256,	-- tw
+			256,	-- th
+			0,		-- orientation2D
+			self.sheetBlobIndex,
+			self.paletteOffset,	-- paletteShift
+			-1,		-- transparentIndex
+			0,		-- spriteBit ... TODO show the current spriteBit here?
+			0xFF	-- spriteMask ... TODO same?
+		)
+
+		app.ram.paletteBlobIndex = pushPalBlobIndex
+
+		-- sprite sel rect (1x1 ... 8x8)
+		-- ... also show the offset ... is that a good idea?
+		do
+			local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
+			local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
+			local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
+			local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
+			app:drawBorderRect(
+				selx * spriteSize.x + self.spritePanOffset.x,
+				sely * spriteSize.y + self.spritePanOffset.y,
+				selw * spriteSize.x,
+				selh * spriteSize.y,
+				0xd,
+				nil,
+				app.paletteMenuTex
+			)
+		end
+
+	end
+	self:addChild(self.sheetView)
+	self.sheetView:addEventListener('keydown', function(sheetView, e)
 		local app = self.app
 		local sheetBlob = app.blobs.sheet[self.sheetBlobIndex+1]
 		local sheetRAM = sheetBlob.ramgpu
@@ -863,9 +1023,9 @@ function EditSheet:onCartLoad()
 	self.spriteSelUp = vec2i()
 	self:setSpriteSelDown(self.spriteSelDown:unpack())
 
-	self.spritesheetPanOffset = vec2d()
 	self.spritesheetPanDownPos = vec2d()
-	self.spritesheetScale = 1
+	self.sheetView.scale:set(1,1)
+	self.sheetView.scrollOffset:set(0,0)
 	self.spritesheetPanPressed = false
 
 	self.spritePanOffset = vec2d()	-- holds the panning offset from the sprite location
@@ -971,220 +1131,13 @@ function EditSheet:update()
 
 	self:newUI_realignChildren()
 
-	local leftButtonDown = app:key'mouse_left'
-	local leftButtonPress = app:keyp'mouse_left'
-	local leftButtonRelease = app:keyr'mouse_left'
-	local mouseX, mouseY = app:invTransform(app.ram.mousePos:unpack())
-	local lastMousePressX, lastMousePressY = app:invTransform(app.ram.lastMousePressPos:unpack())
-
-	-- hmm without this the panning starts to drift
-	-- TODO fix all this coordinate conversion stuff someday
-	mouseX = math.floor(mouseX)
-	mouseY = math.floor(mouseY)
-
-	local shift = app:key'lshift' or app:key'rshift'
-
-	EditSheet.super.update(self)
-
-	local sheetBlob = app.blobs.sheet[self.sheetBlobIndex+1]
-	local sheetRAM = sheetBlob.ramgpu
-	-- use the ramgpu's addr which can be relocated?  or use the blob's addr?
-	-- I'm using the blob addr at the moment, since it is related to the permanent state of the cart/blob.
-	local currentSheetAddr = sheetBlob.addr
-	--local currentSheetAddr = sheetRAM.addr	-- use this to see whatever the "fantasy hardware" is seeing at present
-
-	local paletteBlob = app.blobs.palette[self.paletteBlobIndex+1]
-	local paletteRAM = paletteBlob.ramgpu
-
-	local x = 126
-	local y = 32
-	local sw = spriteSheetSizeInTiles.x / 2	-- only draw a quarter worth since it's the same size as the screen
-	local sh = spriteSheetSizeInTiles.y / 2
-	local w = sw * spriteSize.x
-	local h = sh * spriteSize.y
-
-	-- draw some pattern under the spritesheet so you can tell what's transparent
-	self:guiSetClipRect(x, y, w-1, h-1)
-
-	app:matMenuReset()
-	app:mattrans(x, y)
-	app:matscale(self.spritesheetScale, self.spritesheetScale)
-	app:mattrans(-self.spritesheetPanOffset.x, -self.spritesheetPanOffset.y)
-
-	app:drawQuadTex(
-		app.paletteMenuTex,
-		app.checkerTex,
-		0, 0, 256, 256,	-- x y w h
-		0, 0, w/2, h/2)			-- tx ty tw th
-
-	local pushPalBlobIndex = app.ram.paletteBlobIndex
-	app.ram.paletteBlobIndex = self.paletteBlobIndex
-
-	app:drawQuad(
-		0,		-- x
-		0,		-- y
-		256,	-- w
-		256,	-- h
-		0,		-- tx
-		0,		-- ty
-		256,	-- tw
-		256,	-- th
-		0,		-- orientation2D
-		self.sheetBlobIndex,
-		self.paletteOffset,	-- paletteShift
-		-1,		-- transparentIndex
-		0,		-- spriteBit ... TODO show the current spriteBit here?
-		0xFF	-- spriteMask ... TODO same?
+	self.sheetView.pos:set(0, 2*spriteSize.y)
+	self.sheetView.size:set(
+		self.sheetView.parent.size.x,
+		self.sheetView.parent.size.y - 2*spriteSize.y
 	)
 
-	app.ram.paletteBlobIndex = pushPalBlobIndex
-
-	-- sprite sel rect (1x1 ... 8x8)
-	-- ... also show the offset ... is that a good idea?
-	do
-		local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
-		local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
-		local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1
-		local selh = math.max(self.spriteSelDown.y, self.spriteSelUp.y) - sely + 1
-		app:drawBorderRect(
-			selx * spriteSize.x + self.spritePanOffset.x,
-			sely * spriteSize.y + self.spritePanOffset.y,
-			selw * spriteSize.x,
-			selh * spriteSize.y,
-			0xd,
-			nil,
-			app.paletteMenuTex
-		)
-	end
-
-	app:matMenuReset()
-
-	-- since when is clipMax having problems?
-	--self:guiSetClipRect(0, 0, clipMax, clipMax)
-	self:guiSetClipRect(0, 0, 256, 256)
-
-	app:drawBorderRect(x-1, y-1, w+2, h+2, 0xd, nil, app.paletteMenuTex)
-
-	local function fbToSheetCoord(fbX, fbY)
-		return
-			((fbX - x) / self.spritesheetScale + self.spritesheetPanOffset.x) / spriteSize.x,
-			((fbY - y) / self.spritesheetScale + self.spritesheetPanOffset.y) / spriteSize.y
-	end
-
-	local function panSheet(dx, dy)
-		self.spritesheetPanOffset.x = self.spritesheetPanOffset.x + dx
-		self.spritesheetPanOffset.y = self.spritesheetPanOffset.y + dy
-	end
-
-	local spritesheetPanHandled
-	local function spritesheetPan(press)
-		spritesheetPanHandled = true
-		if press then
-			if mouseX >= x and mouseX < x + w
-			and mouseY >= y and mouseY < y + h
-			then
-				self.spritesheetPanDownPos:set(mouseX, mouseY)
-				self.spritesheetPanPressed = true
-			end
-		else
-			if self.spritesheetPanPressed then
-				local tx1, ty1 = fbToSheetCoord(mouseX, mouseY)
-				local tx0, ty0 = fbToSheetCoord(self.spritesheetPanDownPos:unpack())
-				local tx = tx1 - tx0
-				local ty = ty1 - ty0
-				if tx ~= 0 or ty ~= 0 then
-					panSheet(-tx * tonumber(spriteSize.x), -ty * tonumber(spriteSize.y))
-					self.spritesheetPanDownPos:set(mouseX, mouseY)
-				end
-			end
-		end
-	end
-
-	if x <= mouseX and mouseX < x+w
-	and y <= mouseY and mouseY <= y+h
-	then
-		if shift then
-			local dy = app.ram.mouseWheel.y
-			if dy ~= 0 then
-				panSheet((w/2) / self.spritesheetScale, (h/2) / self.spritesheetScale)
-				self.spritesheetScale = self.spritesheetScale * math.exp(.1 * dy)
-				panSheet(-(w/2) / self.spritesheetScale, -(h/2) / self.spritesheetScale)
-			end
-		else
-			self.spritesheetPanOffset.x = self.spritesheetPanOffset.x - app.ram.mouseWheel.x
-			self.spritesheetPanOffset.y = self.spritesheetPanOffset.y - app.ram.mouseWheel.y
-		end
-
-		if app:key'space' then
-			spritesheetPan(app:keyp'space')
-		end
-		if self.spritesheetEditMode == 'select' then
-			if leftButtonPress then
-				self:setSpriteSelDown(fbToSheetCoord(mouseX, mouseY))
-
-				self.spritePanOffset:set(0,0)
-			elseif leftButtonDown then
-				self.spriteSelUp:set(fbToSheetCoord(mouseX, mouseY))
-				self.spriteSelUp.x = math.clamp(self.spriteSelUp.x, 0, spriteSheetSizeInTiles.x-1)
-				self.spriteSelUp.y = math.clamp(self.spriteSelUp.y, 0, spriteSheetSizeInTiles.x-1)
-			end
-		elseif self.spritesheetEditMode == 'pan'  then
-			if leftButtonDown then
-				spritesheetPan(leftButtonPress)
-			end
-		end
-	end
-
-	if not spritesheetPanHandled then
-		self.spritesheetPanPressed = false
-	end
-
-
-
-
-
-	local spritePanHandled
-	local function spritePan(press)
-		spritePanHandled = true
-		if press then
-			if mouseX >= x and mouseX < x + w
-			and mouseY >= y and mouseY < y + h
-			then
-				self.spritePanDownPos:set(mouseX, mouseY)
-				self.spritePanPressed = true
-			end
-		else
-			if self.spritePanPressed then
-				local tx1, ty1 = fbToSpriteCoord(mouseX, mouseY)
-				local tx0, ty0 = fbToSpriteCoord(self.spritePanDownPos:unpack())
-				-- convert mouse framebuffer pixel movement to sprite texel movement
-				local tx = math.round(tx1 - tx0)
-				local ty = math.round(ty1 - ty0)
-				if tx ~= 0 or ty ~= 0 then
-					self.spritePanOffset.x = self.spritePanOffset.x - tx
-					self.spritePanOffset.y = self.spritePanOffset.y - ty
-					self.spritePanDownPos:set(mouseX, mouseY)
-				end
-			end
-		end
-	end
-
-	if mouseX >= x and mouseX < x + w
-	and mouseY >= y and mouseY < y + h
-	then
-		if app:key'space' then
-			spritePan(app:keyp'space')
-		end
-		if self.spriteDrawMode == 'pan' then
-			if leftButtonDown then
-				spritePan(leftButtonPress)
-			end
-		end
-	end
-
-	if not spritePanHandled then
-		self.spritePanPressed = false
-	end
+	EditSheet.super.update(self)
 
 	self:newUI_update()
 end
