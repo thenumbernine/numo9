@@ -550,7 +550,7 @@ function EditSheet:init(args)
 		owner = self,
 		pos = {0, 24},
 		zIndex = 5,		-- draw over the sheetView
-		size = {128, 128},
+		size = {128, 128},	-- TODO resizable
 		borderColorIndex = 12,
 		events = {
 			mousedown = spriteEditAreaMouse,
@@ -1137,6 +1137,12 @@ function EditSheet:update()
 	local app = self.app
 
 	self.spriteEditArea.pos.x = self.uiRoot.size.x - self.spriteEditArea.size.x
+
+	local selx = spriteSize.x * (math.min(self.spriteSelDown.x, self.spriteSelUp.x))
+	local sely = spriteSize.y * (math.min(self.spriteSelDown.y, self.spriteSelUp.y))
+	local selw = spriteSize.x * (math.max(self.spriteSelDown.x, self.spriteSelUp.x) + 1) - selx
+	local selh = spriteSize.y * (math.max(self.spriteSelDown.y, self.spriteSelUp.y) + 1) - sely
+	self.spriteEditArea.size.x = self.spriteEditArea.size.y / selh * math.min(selw, selh)
 
 	self.sheetView.pos:set(0, 2*spriteSize.y)
 	self.sheetView.size:set(
