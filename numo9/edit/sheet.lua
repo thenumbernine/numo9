@@ -563,6 +563,13 @@ function EditSheet:init(args)
 	function self.spriteEditArea.draw(spriteEditArea)
 		UIWidget.draw(spriteEditArea)
 		local app = self.app
+		--[[ hmmmm...
+		app:setClipRect(
+			spriteEditArea.ssbbox.min.x + 1,
+			spriteEditArea.ssbbox.min.y + 1,
+			spriteEditArea.ssbbox.max.x - spriteEditArea.ssbbox.min.x - 2,
+			spriteEditArea.ssbbox.max.y - spriteEditArea.ssbbox.min.y - 2)
+		--]]
 
 		app:drawQuadTex(
 			app.paletteMenuTex,
