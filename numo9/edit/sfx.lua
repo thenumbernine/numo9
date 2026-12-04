@@ -225,8 +225,6 @@ end
 function EditSFX:update()
 	local app = self.app
 
-	self:newUI_realignChildren()
-
 	EditSFX.super.update(self)
 
 	local sfxBlob = app.blobs.sfx[self.sfxBlobIndex+1]

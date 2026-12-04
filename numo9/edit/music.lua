@@ -335,9 +335,6 @@ function EditMusic:stopPlaying()
 end
 
 function EditMusic:update()
-
-	self:newUI_realignChildren()
-
 	EditMusic.super.update(self)
 	local app = self.app
 

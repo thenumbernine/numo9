@@ -523,8 +523,6 @@ function MainMenu:setCurrentMenu(name)
 end
 
 function MainMenu:update()
-	self:newUI_realignChildren()
-
 	local app = self.app
 
 	-- [[ transparent overlay over our previously drawn cart framebuffer

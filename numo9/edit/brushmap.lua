@@ -214,8 +214,6 @@ end
 function EditBrushmap:update()
 	local app = self.app
 
-	self:newUI_realignChildren()
-
 	EditBrushmap.super.update(self)
 	self:guiSetClipRect(-1000, 0, 3000, 2000)
 

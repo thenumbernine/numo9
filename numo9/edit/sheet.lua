@@ -1129,8 +1129,6 @@ end
 function EditSheet:update()
 	local app = self.app
 
-	self:newUI_realignChildren()
-
 	self.sheetView.pos:set(0, 2*spriteSize.y)
 	self.sheetView.size:set(
 		self.sheetView.parent.size.x,

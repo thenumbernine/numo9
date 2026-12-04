@@ -910,8 +910,6 @@ end
 function EditVoxelMap:update()
 	local app = self.app
 
-	self:newUI_realignChildren()
-
 	self.mapView.pos:set(0, 2*spriteSize.y)
 	self.mapView.size:set(
 		self.mapView.parent.size.x,

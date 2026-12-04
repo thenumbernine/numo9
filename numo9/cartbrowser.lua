@@ -121,8 +121,6 @@ function CartBrowser:gainFocus(...)
 end
 
 function CartBrowser:update()
-	self:newUI_realignChildren()
-
 --	CartBrowser.super.update(self)	-- clears screen, shows the current-editor tab etc
 
 	local app = self.app

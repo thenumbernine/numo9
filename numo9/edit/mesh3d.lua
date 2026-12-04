@@ -1211,8 +1211,6 @@ end
 function EditMesh3D:update()
 	local app = self.app
 
-	self:newUI_realignChildren()
-
 	local orbit = self.orbit
 	local fwd = -orbit.angle:zAxis()
 

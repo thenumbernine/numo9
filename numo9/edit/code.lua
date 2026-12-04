@@ -84,8 +84,6 @@ function EditCode:update()
 
 	self:setBlobIndex(self[self.blobIndexField])
 
-	self:newUI_realignChildren()
-
 	-- but not for text area ...
 	self.uiTextArea.pos:set(0, spriteSize.y)
 	self.uiTextArea.size:set(self.uiTextArea.parent.size)
