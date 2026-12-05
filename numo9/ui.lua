@@ -58,6 +58,7 @@ UI.editModes = table{
 	'mesh3d',
 	'voxelmap',
 	'voxcolormap',
+	'level',	-- not a blob...
 }
 
 -- app fields for each editor for each blob type
@@ -72,6 +73,7 @@ UI.editFieldForMode = {
 	mesh3d = 'editMesh3D',
 	voxelmap = 'editVoxelmap',
 	voxcolormap = 'editVoxColorMap',
+	level = 'editLevel',
 }
 
 
