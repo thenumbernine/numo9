@@ -4,6 +4,8 @@ not geometry like 3d-rendering-geometry.
 
 it's common functions for line/box/plane intersection etc.
 --]]
+local table = require 'ext.table'
+local vec3d = require 'vec-ffi.vec3d'
 
 -- 1- based but key matches typical sideIndex which is 0-based
 local dirsForSide = table{
@@ -84,11 +86,11 @@ local function drawBox(app, box, color)
 			if j > i then
 				-- why did I say bit set = min?
 				-- looks like mesh lib uses :corner so dont change it
-				local ax, ay, az = box:corner(i):unpack()
+				local ax, ay, az = box:corner_unpack(i)
 				if i & 1 == 0 then ax = ax + epsilon else ax = ax - epsilon end
 				if i & 2 == 0 then ay = ay + epsilon else ay = ay - epsilon end
 				if i & 4 == 0 then az = az + epsilon else az = az - epsilon end
-				local bx, by, bz = box:corner(j):unpack()
+				local bx, by, bz = box:corner_unpack(j)
 				if j & 1 == 0 then bx = bx + epsilon else bx = bx - epsilon end
 				if j & 2 == 0 then by = by + epsilon else by = by - epsilon end
 				if j & 4 == 0 then bz = bz + epsilon else bz = bz - epsilon end
