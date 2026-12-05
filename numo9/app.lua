@@ -1236,6 +1236,7 @@ print('package.loaded', package.loaded)
 	local EditMesh3D = require 'numo9.edit.mesh3d'
 	local EditVoxelmap = require 'numo9.edit.voxelmap'
 	local EditVoxColorMap = require 'numo9.edit.voxcolormap'
+	local EditLevel = require 'numo9.edit.level'	-- atypical, doesn't have its own blob, rides off of code-blobs for now
 	local Console = require 'numo9.console'
 	local MainMenu = require 'numo9.mainmenu'
 	local CartBrowser = require 'numo9.cartbrowser'
@@ -1259,6 +1260,7 @@ print('package.loaded', package.loaded)
 	self.editMesh3D = EditMesh3D{app=self}
 	self.editVoxelmap = EditVoxelmap{app=self}
 	self.editVoxColorMap = EditVoxColorMap{app=self}
+	self.editLevel = EditLevel{app=self}
 	self.con = Console{app=self}
 	self.mainMenu = MainMenu{app=self}
 	self.cartBrowser = CartBrowser{app=self}

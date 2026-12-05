@@ -99,6 +99,7 @@ files = {
 	"numo9/edit/voxcolormap.lua",
 	"numo9/edit/voxelmap.lua",
 	"numo9/filesystem.lua",
+	"numo9/geometry.lua",
 	"numo9/keys.lua",
 	"numo9/mainmenu.lua",
 	"numo9/net.lua",

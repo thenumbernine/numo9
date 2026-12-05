@@ -30,9 +30,13 @@ local voxColorMapEmptyValue = numo9_rom.voxColorMapEmptyValue
 local voxColorMapSizeType = numo9_rom.voxColorMapSizeType
 local VoxColor = numo9_rom.VoxColor
 
-
 local numo9_blobs = require 'numo9.blobs'
 local blobClassForName = numo9_blobs.blobClassForName
+
+local numo9_geometry = require 'numo9.geometry'
+local dirsForSide = numo9_geometry.dirsForSide
+local lineBoxDist = numo9_geometry.lineBoxDist
+local drawBox = numo9_geometry.drawBox
 
 local blobName = 'voxcolormap'
 local blobClass = assert.index(blobClassForName, blobName)
@@ -40,26 +44,16 @@ local blobIndexField = 'voxColorMapBlobIndex'
 local blobSelectField = 'voxColorMapBlobSelect'
 local emptyValue = voxColorMapEmptyValue
 
-local uint8_t = ffi.typeof'uint8_t'
 
+local uint8_t = ffi.typeof'uint8_t'
 local voxColorMapSizeType_p = ffi.typeof('$*', voxColorMapSizeType)
 local VoxColor_p = ffi.typeof('$*', VoxColor)
 
 
--- 1- based but key matches typical sideIndex which is 0-based
-local dirsForSide = table{
-	vec3d(1,0,0),
-	vec3d(-1,0,0),
-	vec3d(0,1,0),
-	vec3d(0,-1,0),
-	vec3d(0,0,1),
-	vec3d(0,0,-1),
-}
+local EditVoxColorMap = require 'numo9.ui':subclass()
 
-local EditVoxelMap = require 'numo9.ui':subclass()
-
-function EditVoxelMap:init(args)
-	EditVoxelMap.super.init(self, args)
+function EditVoxColorMap:init(args)
+	EditVoxColorMap.super.init(self, args)
 
 	self.undo = Undo{
 		get = function()
@@ -788,12 +782,12 @@ function EditVoxelMap:init(args)
 end
 
 -- call this if selColorIndex or its values change
-function EditVoxelMap:updateSelColorIndex()
+function EditVoxColorMap:updateSelColorIndex()
 	self.palColorSel:updateSelColorIndex()
 	self.selColorIndexTextField.value = ('%02X'):format(self.selColorIndex)
 end
 
-function EditVoxelMap:onCartLoad()
+function EditVoxColorMap:onCartLoad()
 	self[blobIndexField] = 0
 	self.paletteBlobIndex = 0
 
@@ -818,96 +812,7 @@ function EditVoxelMap:onCartLoad()
 	self.undo:clear()
 end
 
-local function planeLineIntersectParam(planePt, planeN, linePt, lineDir)
-	return (planePt - linePt):dot(planeN) / lineDir:dot(planeN)
-end
-
-local function axisAlignedPlaneLineIntersectParam(axis, planePtOnAxis, planeNormalOnAxis, linePt, lineDir)
-	local denom = lineDir.s[axis]
-	if math.abs(denom) < 1e-7 then return math.huge end
-	return ((planePtOnAxis - linePt.s[axis]) * planeNormalOnAxis) / (denom * planeNormalOnAxis)
-end
-
-local function lineBoxDist(box, linePt, lineDir, inside)
-	inside = inside or false
-	-- line intersect with the outer walls of a cube
-	local d = math.huge
-	local axis
-	local sideNormalSignFlag
-	for i=0,2 do
-		local j = (i+1)%3
-		local k = (j+1)%3
-		local planeDist, planeNormalOnAxis
-		if math.abs(lineDir.s[i]) < 1e-7 then
-			-- within epsilon, skip
-		else
-			if lineDir.s[i] > 0 ~= inside then
-				planeDist = box.min.s[i]
-				planeNormalOnAxis = -1
-			else
-				planeDist = box.max.s[i]
-				planeNormalOnAxis = 1
-			end
-			local dxi = axisAlignedPlaneLineIntersectParam(i, planeDist, planeNormalOnAxis, linePt, lineDir)
-			if dxi > 0 and dxi < d then
-				local ptj = linePt.s[j] + lineDir.s[j] * dxi
-				local ptk = linePt.s[k] + lineDir.s[k] * dxi
-				if box.min.s[j] <= ptj and ptj < box.max.s[j]
-				and box.min.s[k] <= ptk and ptk < box.max.s[k]
-				then
-					axis = i
-					-- why is it sometimes thinking a down-pointing line intersects the bottom when it hits the top of a cube?
-					--  Maybe I'm not considering 'inside' when I should be?
-					--sideNormalSignFlag = planeNormalOnAxis < 0 and 1 or 0
-					-- maybe using lineDir is better, yup
-					sideNormalSignFlag = lineDir.s[i] > 0 and 1 or 0
-					d = dxi
-				end
-			end
-		end
-	end
-	-- same as in mesh3d and voxblob
-	-- sideIndex is 0-5
-	-- bit 0 = negative direction bit
-	-- bits 1:2 = 0-2 for xyz, which direction the side is facing
-	local sideIndex
-	if axis then
-		sideIndex = (axis << 1) | sideNormalSignFlag
-	end
-	return d, sideIndex
-end
-
--- assumes we're already scaled down by voxelVertexScale_x2
-function EditVoxelMap:drawBox(box, color)
-	local app = self.app
-	local thickness = math.max(1, app.width / 256)
-	local epsilon = 1/32
-	for i=0,7 do
-		for b=0,2 do
-			local j = i ~ (1 << b)
-			if j > i then
-				-- why did I say bit set = min?
-				-- looks like mesh lib uses :corner so dont change it
-				local ax, ay, az = box:corner(i):unpack()
-				if i & 1 == 0 then ax = ax + epsilon else ax = ax - epsilon end
-				if i & 2 == 0 then ay = ay + epsilon else ay = ay - epsilon end
-				if i & 4 == 0 then az = az + epsilon else az = az - epsilon end
-				local bx, by, bz = box:corner(j):unpack()
-				if j & 1 == 0 then bx = bx + epsilon else bx = bx - epsilon end
-				if j & 2 == 0 then by = by + epsilon else by = by - epsilon end
-				if j & 4 == 0 then bz = bz + epsilon else bz = bz - epsilon end
-				app:drawSolidLine3D(
-					ax, ay, az,
-					bx, by, bz,
-					color,
-					thickness,
-					app.paletteMenuTex)
-			end
-		end
-	end
-end
-
-function EditVoxelMap:update()
+function EditVoxColorMap:update()
 	local app = self.app
 
 	self.mapView.pos:set(0, 2*spriteSize.y)
@@ -919,7 +824,7 @@ function EditVoxelMap:update()
 	local orbit = self.orbit
 
 	-- this is going to draw the menu
-	local handled = EditVoxelMap.super.update(self)
+	local handled = EditVoxColorMap.super.update(self)
 
 	app:matMenuReset()
 	self:guiSetClipRect(-1000, 16, 3000, 240)
@@ -984,7 +889,7 @@ function EditVoxelMap:update()
 			app.lastAnimSheetTex)
 
 
-		self:drawBox(mapbox, 0x31)
+		drawBox(app, mapbox, 0x31)
 
 		-- set the current selected palette via RAM registry to self.paletteBlobIndex
 		app:drawVoxColorMap(
@@ -1067,10 +972,10 @@ function EditVoxelMap:update()
 				self.sideIndex = sideIndex
 
 				-- show selection
-				self:drawBox(box3d(npti, npti+1), 0x1b)
+				drawBox(app, box3d(npti, npti+1), 0x1b)
 
 				if self.rectDown and self.rectUp then
-					self:drawBox(box3d(
+					drawBox(app, box3d(
 						vec3d(
 							math.min(self.rectDown.x, self.rectUp.x),
 							math.min(self.rectDown.y, self.rectUp.y),
@@ -1089,7 +994,8 @@ function EditVoxelMap:update()
 					--  ... do a SDL on-copy event handler.
 					if self.lastCopySize then
 						local halfSize = (.5 * self.lastCopySize):map(math.floor)
-						self:drawBox(
+						drawBox(
+							app,
 							box3d(
 								npti - halfSize,
 								npti - halfSize + self.lastCopySize
@@ -1265,7 +1171,7 @@ function EditVoxelMap:update()
 	self:newUI_update()
 end
 
-function EditVoxelMap:dropper(voxblob, x,y,z)
+function EditVoxColorMap:dropper(voxblob, x,y,z)
 	local app = self.app
 	local sx = voxblob:getWidth()
 	local sy = voxblob:getHeight()
@@ -1290,7 +1196,7 @@ end
 
 -- if 'sideIndex' is defined (i.e. right-click select mode)
 -- then make sure the size is all on one side of 'sideIndex'
-function EditVoxelMap:pasteAtCenter(voxblob, centerpos, sideIndex)
+function EditVoxColorMap:pasteAtCenter(voxblob, centerpos, sideIndex)
 	local image = clip.image()
 	if not image then return end
 	if image.channels ~= 4 then
@@ -1337,7 +1243,7 @@ function EditVoxelMap:pasteAtCenter(voxblob, centerpos, sideIndex)
 	end
 end
 
-function EditVoxelMap:resizeVoxBlob(nx, ny, nz, dx, dy, dz)
+function EditVoxColorMap:resizeVoxBlob(nx, ny, nz, dx, dy, dz)
 	dx = dx or 0
 	dy = dy or 0
 	dz = dz or 0
@@ -1381,7 +1287,7 @@ function EditVoxelMap:resizeVoxBlob(nx, ny, nz, dx, dy, dz)
 	self:updateBlobChanges()
 end
 
-function EditVoxelMap:popUndo(redo)
+function EditVoxColorMap:popUndo(redo)
 	local app = self.app
 	local entry = self.undo:pop(redo)
 	if not entry then return end
@@ -1389,4 +1295,4 @@ function EditVoxelMap:popUndo(redo)
 	self:updateBlobChanges()
 end
 
-return EditVoxelMap
+return EditVoxColorMap
