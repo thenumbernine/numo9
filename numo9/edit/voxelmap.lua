@@ -1424,54 +1424,60 @@ function EditVoxelMap:update()
 		-- wasd should have been esdf ...
 		-- home row!
 		if app:key'w' then
-			orbit.pos = orbit.pos - orbit.angle:zAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit - orbit.angle:zAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:zAxisUnpack()
+			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
 		end
 		if app:key's' then
-			orbit.pos = orbit.pos + orbit.angle:zAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit + orbit.angle:zAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:zAxisUnpack()
+			orbit.pos:madToComp(self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
 		end
 		if app:key'a' then
-			orbit.pos = orbit.pos - orbit.angle:xAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit - orbit.angle:xAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:xAxisUnpack()
+			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
 		end
 		if app:key'd' then
-			orbit.pos = orbit.pos + orbit.angle:xAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit + orbit.angle:xAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:xAxisUnpack()
+			orbit.pos:madToComp(self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
 		end
 		if app:key'q' then
-			orbit.pos = orbit.pos + orbit.angle:yAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit + orbit.angle:yAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:yAxisUnpack()
+			orbit.pos:madToComp(self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
 		end
 		if app:key'e' then
-			orbit.pos = orbit.pos - orbit.angle:yAxis() * self.moveSpeed
-			orbit.orbit = orbit.orbit - orbit.angle:yAxis() * self.moveSpeed
+			local x,y,z = orbit.angle:yAxisUnpack()
+			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
+			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
 		end
 
 		local turnSpeed = 3
 		if app:key'i' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(1, 0, 0, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(1, 0, 0, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 		if app:key'k' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(-1, 0, 0, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(-1, 0, 0, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 		if app:key'j' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 1, 0, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 1, 0, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 		if app:key'l' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, -1, 0, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, -1, 0, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 		if app:key'u' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 0, 1, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 0, 1, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 		if app:key'o' then
-			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 0, -1, turnSpeed))
-			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
+			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 0, -1, turnSpeed))
+			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
 		end
 
 		for ch = 1,10 do
