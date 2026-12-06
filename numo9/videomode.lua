@@ -2084,7 +2084,7 @@ void tilemapShading(
 	// sheetTex is R8 indexing into our palette ...
 	uint colorIndex = texelFetch(sheetTex, tileTexTC, 0).r;
 
-	colorIndex += (palHi << 5) + paletteOffset;
+	colorIndex += (palHi << 5);// + paletteOffset;
 	colorIndex &= 0xFFu;
 
 	outColor = colorIndexToFragColor(colorIndex);

@@ -2826,6 +2826,8 @@ function AppVideo:drawTileMap(
 	sheetIndex,		-- which sheet to use, 0 to 2*n-1 for n blobs.  even are sprite-sheets, odd are tile-sheets.
 	tilemapIndex	-- which tilemap blob to use, 0 to n-1 for n blobs
 )
+	--self:setPaletteOffset(0)
+
 	sheetIndex = sheetIndex or 0
 	local sheetBlob = self.blobs.sheet[sheetIndex+1]
 	if not sheetBlob then return end
