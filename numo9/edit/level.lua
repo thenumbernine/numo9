@@ -80,6 +80,13 @@ blob:
 	bbox = {{x,y,z},{x,y,z}} min/max extent around pos
 
 --]]
+local vec3d = require 'vec-ffi.vec3d'
+local box3d = require 'vec-ffi.box3d'
+
+local Orbit = require 'numo9.ui.orbit'
+
+local numo9_geometry = require 'numo9.geometry'
+local drawBox = numo9_geometry.drawBox
 local EditLevel = require 'numo9.ui':subclass()
 
 local UITextField = require 'numo9.ui.textfield'
@@ -124,7 +131,10 @@ function EditLevel:onCartLoad()
 	local app = self.app
 	self.codeTextField.value = ''
 	self.codeBlob = nil
+
 	self.orbit = Orbit(self.app)
+	self.orbit.pos.z = 5
+
 	self:refreshCodeBlob()
 end
 
@@ -134,6 +144,15 @@ function EditLevel:refreshCodeBlob()
 	else
 		self.levelData = assert(load(self.codeBlob:toBinStr()))()
 	end
+end
+
+local objColor = 12
+
+local function readvec(v)
+	return
+		v.x or v[1] or 0,
+		v.y or v[2] or 0,
+		v.z or v[3] or 0
 end
 
 function EditLevel:update()
@@ -146,10 +165,57 @@ function EditLevel:update()
 	elseif type(self.levelData) ~= 'table' then
 		app:drawMenuText("got level data of type "..type(self.levelData), 4,128)
 	else
-		app:drawMenuText("got level with "..#self.levelData.." entries", 4,128)
+		app:drawMenuText(#self.levelData.." objects", 4, 16)
+
+		self.orbit:beginDraw()
+
 		for _,o in ipairs(self.levelData) do
 			-- draw object here
+			local pos = o.pos
+			if pos then
+				local x, y, z = readvec(pos)
+				local size = o.size
+				if size then
+					local sx, sy, sz = readvec(size)
+					drawBox(app,
+						box3d(
+							vec3d(x,y,z),
+							vec3d(x+sx,y+sy,z+sz)
+						), objColor)
+				else
+					app:drawSolidLine3D(
+						x - 1, y, z,
+						x + 1, y, z,
+						objColor, 1, app.paletteMenuTex)
+					app:drawSolidLine3D(
+						x, y - 1, z,
+						x, y + 1, z,
+						objColor, 1, app.paletteMenuTex)
+					app:drawSolidLine3D(
+						x, y, z - 1,
+						x, y, z + 1,
+						objColor, 1, app.paletteMenuTex)
+
+					local bbox = o.bbox
+					if bbox then
+						local min = bbox.min or bbox[1]
+						local max = bbox.max or bbox[2]
+						if min and max then
+							local mx, my, mz = readvec(min)
+							local nx, ny, nz = readvec(max)
+							drawBox(app, box3d(
+								vec3d(x+mx, y+my, z+mz),
+								vec3d(x+nx, y+ny, z+ny)
+							), objColor)
+						end
+					end
+				end
+			end
 		end
+
+		self.orbit:endDraw()
+
+		self.orbit:handleKeys(self)
 	end
 
 	self:newUI_update()

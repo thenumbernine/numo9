@@ -182,6 +182,8 @@ end
 
 -- handle the wasd ijkl and 0-9 keys
 function Orbit:handleKeys(edit)
+	local app = self.app
+
 	-- wasd should have been esdf ...
 	-- home row!
 	if app:key'w' then
