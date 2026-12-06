@@ -91,6 +91,7 @@ files = {
 	"numo9/console.lua",
 	"numo9/edit/brushmap.lua",
 	"numo9/edit/code.lua",
+	"numo9/edit/level.lua",
 	"numo9/edit/mesh3d.lua",
 	"numo9/edit/music.lua",
 	"numo9/edit/sfx.lua",
