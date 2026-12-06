@@ -1065,33 +1065,33 @@ function EditVoxColorMap:update()
 
 		local turnSpeed = 3
 		if app:key'i' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(1, 0, 0, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(1, 0, 0, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 		if app:key'k' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(-1, 0, 0, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(-1, 0, 0, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 		if app:key'j' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(0, 1, 0, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 1, 0, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 		if app:key'l' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(0, -1, 0, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, -1, 0, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 		if app:key'u' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(0, 0, 1, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 0, 1, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 		if app:key'o' then
-			orbit.angle = orbit.angle * quatd():fromAngleAxis(0, 0, -1, turnSpeed)
+			orbit.angle:mulRTo(quatd.fromAngleAxis_unpack(0, 0, -1, turnSpeed))
 			orbit.orbit = orbit.pos - orbit.angle:zAxis() * (orbit.pos - orbit.orbit):length()
 		end
 
 		for ch = 1,10 do
 			if app:keyp( string.char(('0'):byte() + (ch % 10)) ) then
-				self.moveSpeed = 10 ^ ((ch - 5) / 4)
+				self.moveSpeed = 10 ^ ((ch - 6) / 4)
 			end
 		end
 

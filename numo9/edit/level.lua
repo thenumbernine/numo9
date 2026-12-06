@@ -17,8 +17,6 @@ end
 function EditLevel:update()
 	EditLevel.super.update(self)
 
-	---------------- TOOLTIP ----------------
-	self:guiSetClipRect(-1000, 0, 3000, 256)
 	self:newUI_update()
 end
 
