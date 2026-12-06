@@ -1,3 +1,85 @@
+--[[
+level editor.
+draws entities based on properties (sprite, tilemap, etc).
+allows editing some properties visually (pos, size, etc)
+
+what properties per what blobs should we allow to edit...
+blob:
+- sprite
+	property: (readme arg name):
+	size			(tilesWide, tilesHigh)
+	pos				(screenX, screenY ... z <-> mattrans)
+	scale			(scaleX, scaleY)
+	angle			(not an arg / matrot)
+	sprite			(spriteIndex)
+	sheet			(high bits of spriteIndex)
+	orientation2D
+	palette			(not an arg.  ram.paletteBlobIndex)
+	paletteOffset
+	transparentIndex
+	spriteBit
+	spriteMask
+
+- tilemap
+	tileBBox		(tileX, tileY, tilesWide, tilesHigh)
+	pos				(screenX, screenY ... z <-> mattrans)
+	scale			(not an arg / matscale)
+	angle			(not an arg / matrot)
+	tilemap			(tilemapIndex)
+	sheet			(sheetIndex)
+	palette			(not an arg.  ram.paletteBlobIndex)
+	tilemapIndexOffset
+	draw16x16Sprites
+- brush ... is defined in-code
+	brush			(brushIndex)
+	sheet			(sheetBlobIndex)
+	palette			(not an arg.  ram.paletteBlobIndex)
+	size			(tilesWide, tilesHigh)
+	pos				(screenX, screenY ... z <-> mattrans)
+	scale			(not an arg / matscale)
+	angle			(not an arg / matrot)
+	orientation2D
+	draw16x16Sprites
+- brushmap ... is a collection of brushes, and can be merged into this.
+- mesh3d (notice, coords are 1:1 with original scale, which is +-8192)
+	pos				(not an arg / mattrans)
+	scale			(not an arg / matscale)
+	angle			(not an arg / matrot)
+	mesh3d			(mesh3DIndex)
+	sheet			(sheetIndex)
+	palette			(not an arg.  ram.paletteBlobIndex)
+	uvofs			(uofs, vofs)
+	palette			(not an arg.  ram.paletteBlobIndex)
+	paletteOffset
+	transparentIndex
+	spriteBit
+	spriteMask
+- voxel (this is mesh3d but scaled down by 8192 & with orientation3D support)
+	- same as above but also:
+	orientation3D
+- voxelmap
+	pos				(not an arg / mattrans)
+	scale			(not an arg / matscale)
+	angle			(not an arg / matrot)
+	voxel			(voxelmapIndex)
+	sheet			(sheetIndex)
+	palette			(not an arg.  ram.paletteBlobIndex)
+	paletteOffset
+- voxcolormap
+	pos				(not an arg / mattrans)
+	scale			(not an arg / matscale)
+	angle			(not an arg / matrot)
+	voxColorMap		(voxColorMapIndex)
+	palette			(paletteIndex)
+	paletteOffset
+
+- in general ...
+	pos = {x,y,z} mattrans / center of object
+	scale = {x,y,z} matscale /coord-system-scale of an object
+	angle = {x,y,z,w} matrot / quaternion rotation of object
+	bbox = {{x,y,z},{x,y,z}} min/max extent around pos
+
+--]]
 local EditLevel = require 'numo9.ui':subclass()
 
 local UITextField = require 'numo9.ui.textfield'
@@ -42,6 +124,7 @@ function EditLevel:onCartLoad()
 	local app = self.app
 	self.codeTextField.value = ''
 	self.codeBlob = nil
+	self.orbit = Orbit(self.app)
 	self:refreshCodeBlob()
 end
 
@@ -60,12 +143,12 @@ function EditLevel:update()
 
 	if not self.codeBlob then
 		app:drawMenuText("specify a code blob: number or require path", 4, 128)
+	elseif type(self.levelData) ~= 'table' then
+		app:drawMenuText("got level data of type "..type(self.levelData), 4,128)
 	else
-
-		if not self.levelData then
-			app:drawMenuText("got nil level data", 4,128)
-		else
-			app:drawMenuText("got level with "..#self.levelData.." entries", 4,128)
+		app:drawMenuText("got level with "..#self.levelData.." entries", 4,128)
+		for _,o in ipairs(self.levelData) do
+			-- draw object here
 		end
 	end
 

@@ -14,6 +14,7 @@ uint16_t brushIndex, x, y, w, h;	<- 10 bytes each
 
 Brushes will just be text / Lua script defined functions if I ever make them distinct of the rest of the code.
 
+TODO this could become 'level' if you want
 --]]
 local ffi = require 'ffi'
 local table = require 'ext.table'

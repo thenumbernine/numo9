@@ -779,15 +779,9 @@ function EditSheet:init(args)
 
 		local sdlkey = e.sdl.key.key
 
-		local uikey
-		if ffi.os == 'OSX' then
-			uikey = app:key'lgui' or app:key'rgui'
-		else
-			uikey = app:key'lctrl' or app:key'rctrl'
-		end
 		local shift = app:key'lshift' or app:key'rshift'
 
-		if uikey then
+		if app:uikey() then
 			local selx = math.min(self.spriteSelDown.x, self.spriteSelUp.x)
 			local sely = math.min(self.spriteSelDown.y, self.spriteSelUp.y)
 			local selw = math.max(self.spriteSelDown.x, self.spriteSelUp.x) - selx + 1

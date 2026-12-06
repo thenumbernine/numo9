@@ -486,15 +486,9 @@ function UITextArea:onKeyDown(e)
 	local app = owner.app
 
 	-- TODO shift+arrows to select text
-	local uikey
-	if ffi.os == 'OSX' then
-		uikey = app:key'lgui' or app:key'rgui'
-	else
-		uikey = app:key'lctrl' or app:key'rctrl'
-	end
 	local shift = app:key'lshift' or app:key'rshift'
 
-	if uikey then
+	if app:uikey() then
 		-- trap all uikey+keys here, throw out the ones we won't handle
 		if sdlkey == sdl.SDLK_A then
 			-- select all

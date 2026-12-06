@@ -296,15 +296,9 @@ function EditTilemap:init(args)
 		local app = self.app
 		local tilemapRAM = app.blobs.tilemap[self.tilemapBlobIndex+1].ramgpu
 
-		local uikey
-		if ffi.os == 'OSX' then
-			uikey = app:key'lgui' or app:key'rgui'
-		else
-			uikey = app:key'lctrl' or app:key'rctrl'
-		end
 		local shift = app:key'lshift' or app:key'rshift'
 
-		if uikey then
+		if app:uikey() then
 			local selx = math.min(self.tileSelDown.x, self.tileSelUp.x)
 			local sely = math.min(self.tileSelDown.y, self.tileSelUp.y)
 			local selw = math.max(self.tileSelDown.x, self.tileSelUp.x) - selx + 1

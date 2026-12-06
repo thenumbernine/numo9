@@ -738,14 +738,7 @@ print'flipping'
 
 		local sdlkey = e.sdl.key.key
 
-		local uikey
-		if ffi.os == 'OSX' then
-			uikey = app:key'lgui' or app:key'rgui'
-		else
-			uikey = app:key'lctrl' or app:key'rctrl'
-		end
-
-		if uikey then
+		if app:uikey() then
 			if sdlkey == sdl.SDLK_Z then
 				local shift = app:key'lshift' or app:key'rshift'
 				self:popUndo(shift)

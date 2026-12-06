@@ -791,8 +791,6 @@ function EditVoxColorMap:onCartLoad()
 	self[blobIndexField] = 0
 	self.paletteBlobIndex = 0
 
-	self.moveSpeed = .3
-
 	self.drawMode = 'draw'
 	self.menuUseLighting = false
 	self.menuUseCullFace = 0	-- 0 = no, 1 = back, 2 = front
@@ -820,8 +818,6 @@ function EditVoxColorMap:update()
 		self.mapView.parent.size.x,
 		self.mapView.parent.size.y - 2*spriteSize.y
 	)
-
-	local orbit = self.orbit
 
 	-- this is going to draw the menu
 	local handled = EditVoxColorMap.super.update(self)
@@ -858,7 +854,7 @@ function EditVoxColorMap:update()
 		end
 
 
-		handled = orbit:beginDraw() or handled
+		handled = self.orbit:beginDraw() or handled
 
 
 		-- view or not view?
@@ -905,12 +901,12 @@ function EditVoxColorMap:update()
 			-- or intersect with march through the voxColorMap
 			-- how to get mouse line?
 			-- transform mouse coords by view matrix
-			local mousePos = orbit.pos + mapsize * .5
+			local mousePos = self.orbit.pos + mapsize * .5
 			-- assume fov is 90°
 			local mouseDir =
-				- orbit.angle:zAxis()
-				+ orbit.angle:xAxis() * (mouseX - 128) / 128
-				- orbit.angle:yAxis() * (mouseY - 128) / 128
+				- self.orbit.angle:zAxis()
+				+ self.orbit.angle:xAxis() * (mouseX - 128) / 128
+				- self.orbit.angle:yAxis() * (mouseY - 128) / 128
 
 			-- step along dir a small bit so all ray origins aren't in the same spot (which gets us into a bad place when deciding which way to go when raytracing)
 			mousePos = mousePos + .1 * mouseDir
@@ -1018,7 +1014,7 @@ function EditVoxColorMap:update()
 			end
 		end
 
-		orbit:endDraw()
+		self.orbit:endDraw()
 
 		-- TODO should this go here or in the caller:
 		app:matMenuReset()
@@ -1036,78 +1032,9 @@ function EditVoxColorMap:update()
 	---------------- KEYBOARD ----------------
 
 	if voxblob then
-		-- wasd should have been esdf ...
-		-- home row!
-		if app:key'w' then
-			local x,y,z = orbit.angle:zAxisUnpack()
-			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
-		end
-		if app:key's' then
-			local x,y,z = orbit.angle:zAxisUnpack()
-			orbit.pos:madToComp(self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
-		end
-		if app:key'a' then
-			local x,y,z = orbit.angle:xAxisUnpack()
-			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
-		end
-		if app:key'd' then
-			local x,y,z = orbit.angle:xAxisUnpack()
-			orbit.pos:madToComp(self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
-		end
-		if app:key'q' then
-			local x,y,z = orbit.angle:yAxisUnpack()
-			orbit.pos:madToComp(self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(self.moveSpeed, x,y,z)
-		end
-		if app:key'e' then
-			local x,y,z = orbit.angle:yAxisUnpack()
-			orbit.pos:madToComp(-self.moveSpeed, x,y,z)
-			orbit.orbit:madToComp(-self.moveSpeed, x,y,z)
-		end
+		self.orbit:handleKeys(self)
 
-		local turnSpeed = 3
-		if app:key'i' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(1, 0, 0, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-		if app:key'k' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(-1, 0, 0, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-		if app:key'j' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 1, 0, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-		if app:key'l' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, -1, 0, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-		if app:key'u' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 0, 1, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-		if app:key'o' then
-			orbit.angle:mulRTo(quatd.fromAngleAxisComp(0, 0, -1, turnSpeed))
-			orbit.orbit:madObjComp(orbit.pos, -orbit.pos:distance(orbit.orbit), orbit.angle:zAxisUnpack())
-		end
-
-		for ch = 1,10 do
-			if app:keyp( string.char(('0'):byte() + (ch % 10)) ) then
-				self.moveSpeed = 10 ^ ((ch - 6) / 4)
-			end
-		end
-
-		local uikey
-		if ffi.os == 'OSX' then
-			uikey = app:key'lgui' or app:key'rgui'
-		else
-			uikey = app:key'lctrl' or app:key'rctrl'
-		end
-		if uikey then
+		if app:uikey() then
 			if app:keyp'a' then
 				-- select-all
 				self.rectUp = vec3d(0,0,0)
@@ -1171,9 +1098,6 @@ function EditVoxColorMap:update()
 		end
 	end
 
-	---------------- TOOLTIP ----------------
-
-	self:guiSetClipRect(-1000, 0, 3000, 256)
 	self:newUI_update()
 end
 

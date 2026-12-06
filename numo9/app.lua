@@ -3943,6 +3943,15 @@ function App:getMouseState()
 		self.ram.mouseWheel.y
 end
 
+function App:uikey()
+	-- does SDL do this for me in its button state flags?
+	if ffi.os == 'OSX' then
+		return self:key'lgui' or self:key'rgui'
+	else
+		return self:key'lctrl' or self:key'rctrl'
+	end
+end
+
 function App:toggleConsole()
 	if self.activeMenu ~= self.con then		-- main menu goes to conosle
 		self.con.cmdbuf = ''
