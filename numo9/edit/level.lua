@@ -238,7 +238,7 @@ function EditLevel:update()
 				-- should I even mattrans?
 				app:mattrans(x,y,z)
 
-				editorDrawObject(o)
+				editorDrawObject(o, self.levelData)
 
 				--[[[
 				if o.class then
