@@ -24,6 +24,9 @@ box3=class{
 			self.max = vec3(b)
 		end
 	end,
+	clone=|v|box3(v),
+	-- static ctor:
+	empty=||box3(vec3(math.huge),vec3(-math.huge)),
 	stretch=|:,v|do
 		if getmetatable(v) == box3 then
 			self:stretch(v.min)
@@ -37,6 +40,7 @@ box3=class{
 			self.max.z = math.max(self.max.z, v.z)
 		end
 	end,
+	center=|:|.5*(self.min+self.max),
 	size=|:|self.max-self.min,
 	floor=|:|do
 		self.min:floor()

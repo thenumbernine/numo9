@@ -27,7 +27,9 @@ box2=class{
 			self.max = vec2(a)
 		end
 	end,
-	clone=|v| box2(v),
+	clone=|v|box2(v),
+	-- static ctor:
+	empty=||box2(vec2(math.huge),vec2(-math.huge)),
 	stretch=|:,v|do
 		if getmetatable(v) == box2 then
 			self:stretch(v.min)
@@ -40,6 +42,7 @@ box2=class{
 		end
 		return self
 	end,
+	center=|:|.5*(self.min+self.max),
 	size=|:|self.max-self.min,
 	floor=|:|do
 		self.min:floor()
