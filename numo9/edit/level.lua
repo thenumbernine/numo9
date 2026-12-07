@@ -104,6 +104,20 @@ local UIWidget = require 'numo9.ui.widget'
 local UITextField = require 'numo9.ui.textfield'
 local UIButton = require 'numo9.ui.button'
 
+
+local epsilon = 1e-7
+local upchar = string.char(176)
+local downchar = string.char(175)
+
+
+local function readvec(v)
+	return
+		v.x or v[1] or 0,
+		v.y or v[2] or 0,
+		v.z or v[3] or 0
+end
+
+
 function EditLevel:init(args)
 	EditLevel.super.init(self, args)
 	local app = self.app
@@ -205,8 +219,8 @@ function EditLevel:init(args)
 			click = function(target, e) e:stopPropagation() end,
 			wheel = function(target, e)
 				-- TODO generic 'scrollable', and bound to max of size & contentSize
-				target.scrollOffset.x = target.scrollOffset.x - e.sdl.wheel.x
-				target.scrollOffset.y = target.scrollOffset.y - e.sdl.wheel.y
+				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
+				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
 			end,
 		},
 	}
@@ -226,12 +240,103 @@ function EditLevel:init(args)
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
 			wheel = function(target, e)
-				target.scrollOffset.x = target.scrollOffset.x - e.sdl.wheel.x
-				target.scrollOffset.y = target.scrollOffset.y - e.sdl.wheel.y
+				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
+				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
 			end,
 		},
 	}
 	self:addChild(self.propsList)
+
+	-- same as in edit.voxelmap and edit.voxcolormap
+	local function getMouseRay()
+		-- mouse line, intersect only with far bounding planes of the voxelmap
+		-- or intersect with march through the voxelmap
+		-- how to get mouse line?
+		-- transform mouse coords by view matrix
+		local mousePos = self.orbit.pos:clone()
+		local mouseX = tonumber(app.ram.mousePos.x)
+		local mouseY = tonumber(app.ram.mousePos.y)
+		-- assume fov is 90°
+		local mouseDir =
+			- self.orbit.angle:zAxis()
+			+ self.orbit.angle:xAxis() * (mouseX / app.width - .5)
+			- self.orbit.angle:yAxis() * (mouseY / app.height - .5)
+
+		-- step along dir a small bit so all ray origins aren't in the same spot (which gets us into a bad place when deciding which way to go when raytracing)
+		mousePos = mousePos + .1 * mouseDir
+
+		return mousePos, mouseDir
+	end
+
+	local function mapViewMouse(mapView, e)
+		if not self.objectList then return end
+		if e.type == 'mousemove' then
+			-- here, ray trace through the scene, test for any objects you hit
+			for objIndex,o in ipairs(self.objectList) do
+				local mousePos, mouseDir = getMouseRay()
+				if o.pos then
+					mousePos:madToComp(-1, readvec(o.pos))
+				end
+				if o.scale then
+					local sx, sy, sz = readvec(o.scale)
+					local isx = (math.abs(sx) < epsilon and 1 or 1/sx)
+					local isy = (math.abs(sy) < epsilon and 1 or 1/sy)
+					local isz = (math.abs(sz) < epsilon and 1 or 1/sz)
+					mousePos:set(mousePos.x * isx, mousePos.y * isy, mousePos.z * isz)
+					mouseDir:set(mouseDir.x * isx, mouseDir.y * isy, mouseDir.z * isz)
+					-- renormalize?
+				end
+				if o.isTilemap and o.tileSize then
+					local tileSizeX, tileSizeY = readvec(o.tileSize)
+					-- tileSize is xy
+					if math.abs(mouseDir.z) > epsilon then
+						local d = -mousePos.z / mouseDir.z
+						if d >= 0 then
+							local x = mousePos.x + mouseDir.x * d
+							local y = mousePos.y + mouseDir.y * d
+							if x >= 0 and y >= 0
+							and x < tileSizeX and y < tileSizeY
+							then
+								self.selectedIndex = objIndex-1
+							end
+						end
+					end
+					--local z = mousePos.z + mouseDir.z * s ... is zero
+
+				elseif o.bbox then
+					--[[ TODO how to standardize bbox ... maybe I shoudl use .min .max & .x .y .z ?
+					local d, sideIndex = lineBoxDist(
+						o.bbox,
+						mousePos,
+						mouseDir
+					)
+					if d then
+						self.selectedIndex = objIndex-1
+					end
+					--]]
+				end
+			end
+		end
+	end
+	self.mapView = UIWidget{
+		owner = self,
+		pos = {0, 16},
+		size = {9999, 9999},
+		events = {
+			mousedown = mapViewMouse,
+			mouseup = mapViewMouse,
+			mousemove = mapViewMouse,
+		},
+	}
+	self.mapView:addEventListener('mousemove', function(mapView, e)
+		self.orbit:handleMouseMove()
+		e:stopPropagation()
+	end)
+	function self.mapView.draw(mapView)
+		-- TODO move editor update drawing into here
+	end
+	self:addChild(self.mapView)
+
 
 	self:onCartLoad()
 end
@@ -244,16 +349,18 @@ function EditLevel:onCartLoad()
 	self.orbit = Orbit(self.app)
 	self.orbit.pos.z = 5
 
+	self.selectedIndex = 0
+
 	self:refreshCodeBlob()
 end
 
 function EditLevel:refreshCodeBlob()
 	if not self.codeBlob then
-		self.levelData = nil
+		self.objectList = nil
 		self.levelLoadErr = nil
 	else
 		xpcall(function()
-			self.levelData = assert(load(self.codeBlob:toBinStr()))()
+			self.objectList = assert(load(self.codeBlob:toBinStr()))()
 		end, function(err)
 			self.levelLoadErr = err..'\n'..debug.traceback()
 		end)
@@ -300,10 +407,15 @@ function EditLevel:refreshCodeBlob()
 	self.objectListPopup:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
-		text = '^',
+		text = upchar,
 		events = {
 			click = function()
-				-- TODO
+				if not self.objectList then
+					self.selectedIndex = 0
+				else
+					self.selectedIndex = self.selectedIndex - 1
+					self.selectedIndex = self.selectedIndex % #self.objectList
+				end
 			end,
 		},
 	})
@@ -311,21 +423,32 @@ function EditLevel:refreshCodeBlob()
 	self.objectListPopup:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
-		text = 'v',
+		text = downchar,
 		events = {
 			click = function()
-				-- TODO
+				if not self.objectList then
+					self.selectedIndex = 0
+				else
+					self.selectedIndex = self.selectedIndex + 1
+					self.selectedIndex = self.selectedIndex % #self.objectList
+				end
 			end,
 		},
 	})
 	x, y = 0, y + 8
-	if self.levelData then
-		for i,o in ipairs(self.levelData) do
-			self.objectListPopup:addChild(UIButton{
+	if self.objectList then
+		for i,o in ipairs(self.objectList) do
+			local button = UIButton{
 				owner = self,
 				pos = {x, y},
 				text = '#'..i,
+				isset = function()
+					return i == self.selectedIndex+1
+				end,
 				events = {
+					mouseenter = function()
+						self.selectedIndex = i-1
+					end,
 					click = function()
 						local propsList = self.propsList
 						propsList.visibility = 'visible'
@@ -370,7 +493,7 @@ function EditLevel:refreshCodeBlob()
 						propsList:addChild(UIButton{
 							owner = self,
 							pos = {x, y},
-							text = '^',
+							text = upchar,
 							events = {
 								click = function()
 									-- TODO
@@ -381,7 +504,7 @@ function EditLevel:refreshCodeBlob()
 						propsList:addChild(UIButton{
 							owner = self,
 							pos = {x, y},
-							text = 'v',
+							text = downchar,
 							events = {
 								click = function()
 									-- TODO
@@ -408,20 +531,15 @@ function EditLevel:refreshCodeBlob()
 						end
 					end,
 				},
-			})
+			}
+			self.objectListPopup:addChild(button)
 			x, y = 0, y + 8
 		end
 	end
 end
 
 local objColor = 12
-
-local function readvec(v)
-	return
-		v.x or v[1] or 0,
-		v.y or v[2] or 0,
-		v.z or v[3] or 0
-end
+local selColor = 27
 
 local b = box3d()
 local modelMatPush = matArrType()
@@ -429,6 +547,12 @@ function EditLevel:update()
 	local app = self.app
 	local ram = app.ram
 	local gameEnv = app.gameEnv
+
+	self.mapView.pos:set(0, 16)
+	self.mapView.size:set(
+		self.mapView.parent.size.x,
+		self.mapView.parent.size.y - 16
+	)
 
 	-- accepts object
 	local editorDrawObject = gameEnv and gameEnv.numo9_editorDrawObject
@@ -438,53 +562,63 @@ function EditLevel:update()
 
 	if not self.codeBlob then
 		app:drawMenuText("specify a code blob: number or require path", 4, 128)
-	elseif type(self.levelData) ~= 'table' then
-		app:drawMenuText("got level data of type "..type(self.levelData), 4, 128)
+	elseif type(self.objectList) ~= 'table' then
+		app:drawMenuText("got level data of type "..type(self.objectList), 4, 128)
 		if self.levelLoadErr then
 			app:drawMenuText(self.levelLoadErr, 0, 16)
 		end
 	else
 		self.orbit:beginDraw()
 
-		for objIndex,o in ipairs(self.levelData) do
-			local color = objColor
-			local x, y, z = 0, 0, 0
+		for objIndex,o in ipairs(self.objectList) do
+			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
+			local color = objIndex == self.selectedIndex+1 and selColor or objColor
 
 			-- draw object here
-			local pos = o.pos
-			if pos then
-				x, y, z = readvec(pos)
-				local size = o.size
-				if size then
-					local sx, sy, sz = readvec(size)
-					b.min.x, b.min.y, b.min.z = x,y,z
-					b.max.x, b.max.y, b.max.z = x+sx,y+sy,z+sz
-					drawBox(app, b, color)
-				else
-					app:drawSolidLine3D(
-						x - .5, y, z,
-						x + .5, y, z,
-						color, 1, app.paletteMenuTex)
-					app:drawSolidLine3D(
-						x, y - .5, z,
-						x, y + .5, z,
-						color, 1, app.paletteMenuTex)
-					app:drawSolidLine3D(
-						x, y, z - .5,
-						x, y, z + .5,
-						color, 1, app.paletteMenuTex)
+			if o.pos then
+				app:mattrans(readvec(o.pos))
+			end
+			local isx,isy,isz = 1,1,1
+			if o.scale then
+				local sx,sy,sz = readvec(o.scale)
+				app:matscale(sx,sy,sz)
+				isx = math.abs(sx) < epsilon and 1 or 1/sx
+				isy = math.abs(sy) < epsilon and 1 or 1/sy
+				isz = math.abs(sz) < epsilon and 1 or 1/sz
+			end
 
-					local bbox = o.bbox
-					if bbox then
-						local min = bbox.min or bbox[1]
-						local max = bbox.max or bbox[2]
-						if min and max then
-							local mx, my, mz = readvec(min)
-							local nx, ny, nz = readvec(max)
-							b.min.x, b.min.y, b.min.z = x+mx, y+my, z+mz
-							b.max.x, b.max.y, b.max.z = x+nx, y+ny, z+ny
-							drawBox(app, b, color)
-						end
+			-- TODO angle ...
+
+			local size = o.size
+			if size then
+				local sx, sy, sz = readvec(size)
+				b.min.x, b.min.y, b.min.z = 0,0,0
+				b.max.x, b.max.y, b.max.z = sx,sy,sz
+				drawBox(app, b, color)
+			else
+				app:drawSolidLine3D(
+					-.5*isx, 0, 0,
+					 .5*isx, 0, 0,
+					color, 1, app.paletteMenuTex)
+				app:drawSolidLine3D(
+					0, -.5*isy, 0,
+					0,  .5*isy, 0,
+					color, 1, app.paletteMenuTex)
+				app:drawSolidLine3D(
+					0, 0, -.5*isz,
+					0, 0,  .5*isz,
+					color, 1, app.paletteMenuTex)
+
+				local bbox = o.bbox
+				if bbox then
+					local min = bbox.min or bbox[1]
+					local max = bbox.max or bbox[2]
+					if min and max then
+						local mx, my, mz = readvec(min)
+						local nx, ny, nz = readvec(max)
+						b.min.x, b.min.y, b.min.z = mx, my, mz
+						b.max.x, b.max.y, b.max.z = nx, ny, ny
+						drawBox(app, b, color)
 					end
 				end
 			end
@@ -492,17 +626,7 @@ function EditLevel:update()
 			if editorDrawObject
 			--or o.class
 			then
-				ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
-				app:mattrans(x,y,z)
-
-				if o.scale then
-					local sx, sy, sz = readvec(o.scale)
-					app:matscale(sx, sy, sz)
-				end
-
-				-- TODO angle ...
-
-				local success, result = xpcall(editorDrawObject, nil, o, self.levelData)
+				local success, result = xpcall(editorDrawObject, nil, o, self.objectList)
 				if not success then
 					print(result)
 				elseif not result then
@@ -563,13 +687,13 @@ function EditLevel:update()
 				end
 				--]]
 
-				ffi.copy(ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
-				app:onModelMatChange()
 			end
+			ffi.copy(ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
+			app:onModelMatChange()
 		end
 
 		self.orbit:endDraw()
-		app:drawMenuText(#self.levelData.." objects", 4, 16)
+		app:drawMenuText(#self.objectList.." objects", 4, 16)
 
 		self.orbit:handleKeys(self)
 	end
