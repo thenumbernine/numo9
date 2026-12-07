@@ -620,6 +620,7 @@ But how to do this in conjunction with multiple banks, a feature that Tic80 also
 	- spriteBit = same as `spr()`.
 	- spriteMask = same as `spr()`.
 - `tilemap(tileX, tileY, tilesWide, tilesHigh, screenX, screenY, [tilemapIndexOffset, draw16x16Sprites, sheetIndex, tilemapIndex])` = draw the tilemap.
+	- tileX, tileY = upper-left coordinates of the tile in the map to be drawn.
 	- tilesWide, tilesHigh = size of the map, in tiles, default to 1x1.
 	- screenX, screenY = where to draw the map, default to 0,0.
 	- tilemapIndexOffset = global offset to shift all tilemap index values (the 10-bit lookup into the sheet only, excluding the palette and orientation bits), default to 0.

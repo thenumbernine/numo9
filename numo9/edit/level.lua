@@ -84,6 +84,9 @@ blob:
 
 --]]
 local ffi = require 'ffi'
+local table = require 'ext.table'
+local tolua = require 'ext.tolua'
+local fromlua = require 'ext.fromlua'
 local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default to _G...
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
@@ -97,21 +100,74 @@ local EditLevel = require 'numo9.ui':subclass()
 local numo9_rom = require 'numo9.rom'
 local matArrType = numo9_rom.matArrType
 
+local UIWidget = require 'numo9.ui.widget'
 local UITextField = require 'numo9.ui.textfield'
+local UIButton = require 'numo9.ui.button'
 
 function EditLevel:init(args)
 	EditLevel.super.init(self, args)
+	local app = self.app
 
 	-- undo?
 
 	self:newUI_setup()
 	self:newUI_addEditTabs()
 
-	local app = self.app
+	-- TODO popup-button, object list, and then key/value list
+	-- TODO ortho vs frustum
+	local x, y = 40, 0
+
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'L',
+		tooltip = 'object list',
+		events = {
+			click = function(target, e)
+				e:stopPropagation()
+				if self.objectListPopup.visibility == 'hidden' then
+					self.objectListPopup.visibility = 'visible'
+				else
+					self.objectListPopup.visibility = 'hidden'
+				end
+			end,
+		},
+	})
+	x = x + 7
+
+	self.orthoButton = UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'O',
+		--[[
+		text = function()
+			return self.orbit.ortho and 'O' or 'P'
+		end,
+		isset = function() return false end,	-- maybe it's a button
+		--]]
+		tooltip = function()
+			return self.orbit.ortho and 'ortho' or 'perspective'
+		end,
+		events = {
+			click = function()
+				self.orbit.ortho = not self.orbit.ortho
+				if self.orbit.ortho then
+					self.orthoButton.text = 'O'
+				else
+					self.orthoButton.text = 'P'
+				end
+			end
+		},
+	}
+	self:addChild(self.orthoButton)
+	x = x + 7
+
+
+	x, y = 0, y + 8
 
 	self.codeTextField = UITextField{
 		owner = self,
-		pos = {0, 8},
+		pos = {x, y},
 		width = 256,
 		events = {
 			change = function(target, e)
@@ -131,6 +187,51 @@ function EditLevel:init(args)
 		},
 	}
 	self:addChild(self.codeTextField)
+
+	x, y = 0, y + 8
+
+	self.objectListPopup = UIWidget{
+		owner = self,
+		pos = {0, 16},
+		size = {80, 240},
+		visibility = 'hidden',
+		overflow = 'hidden',
+		zIndex = 5,
+		-- TODO scrollbars...
+		events = {
+			mouseup = function(target, e) e:stopPropagation() end,
+			mousedown = function(target, e) e:stopPropagation() end,
+			mousemove = function(target, e) e:stopPropagation() end,
+			click = function(target, e) e:stopPropagation() end,
+			wheel = function(target, e)
+				-- TODO generic 'scrollable', and bound to max of size & contentSize
+				target.scrollOffset.x = target.scrollOffset.x - e.sdl.wheel.x
+				target.scrollOffset.y = target.scrollOffset.y - e.sdl.wheel.y
+			end,
+		},
+	}
+	self:addChild(self.objectListPopup)
+
+	self.propsList = UIWidget{
+		owner = self,
+		pos = {0, 16},
+		size = {160, 240},
+		visibility = 'hidden',
+		overflow = 'hidden',
+		zIndex = 6,
+		-- TODO scrollbars...
+		events = {
+			mouseup = function(target, e) e:stopPropagation() end,
+			mousedown = function(target, e) e:stopPropagation() end,
+			mousemove = function(target, e) e:stopPropagation() end,
+			click = function(target, e) e:stopPropagation() end,
+			wheel = function(target, e)
+				target.scrollOffset.x = target.scrollOffset.x - e.sdl.wheel.x
+				target.scrollOffset.y = target.scrollOffset.y - e.sdl.wheel.y
+			end,
+		},
+	}
+	self:addChild(self.propsList)
 
 	self:onCartLoad()
 end
@@ -156,6 +257,160 @@ function EditLevel:refreshCodeBlob()
 		end, function(err)
 			self.levelLoadErr = err..'\n'..debug.traceback()
 		end)
+	end
+
+	for i=#self.objectListPopup.children,1,-1 do
+		self.objectListPopup.children[i]:remove()
+	end
+	self.objectListPopup.scrollOffset:set(0,0)
+	local x, y = 0, 0
+	self.objectListPopup:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'X',
+		events = {
+			click = function()
+				self.objectListPopup.visibility = 'hidden'
+			end,
+		},
+	})
+	x = x + 7
+	self.objectListPopup:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '+',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	self.objectListPopup:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '-',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	self.objectListPopup:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '^',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	self.objectListPopup:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'v',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x, y = 0, y + 8
+	if self.levelData then
+		for i,o in ipairs(self.levelData) do
+			self.objectListPopup:addChild(UIButton{
+				owner = self,
+				pos = {x, y},
+				text = '#'..i,
+				events = {
+					click = function()
+						local propsList = self.propsList
+						propsList.visibility = 'visible'
+						for i=#propsList.children,1,-1 do
+							propsList.children[i]:remove()
+						end
+						propsList.scrollOffset:set(0,0)
+						local x, y = 0, 0
+						propsList:addChild(UIButton{
+							owner = self,
+							pos = {x, y},
+							text = 'X',
+							events = {
+								click = function()
+									propsList.visibility = 'hidden'
+								end,
+							},
+						})
+						x = x + 7
+						propsList:addChild(UIButton{
+							owner = self,
+							pos = {x, y},
+							text = '+',
+							events = {
+								click = function()
+									-- TODO
+								end,
+							},
+						})
+						x = x + 7
+						propsList:addChild(UIButton{
+							owner = self,
+							pos = {x, y},
+							text = '-',
+							events = {
+								click = function()
+									-- TODO
+								end,
+							},
+						})
+						x = x + 7
+						propsList:addChild(UIButton{
+							owner = self,
+							pos = {x, y},
+							text = '^',
+							events = {
+								click = function()
+									-- TODO
+								end,
+							},
+						})
+						x = x + 7
+						propsList:addChild(UIButton{
+							owner = self,
+							pos = {x, y},
+							text = 'v',
+							events = {
+								click = function()
+									-- TODO
+								end,
+							},
+						})
+						x, y = 0, y + 8
+						for j,k in ipairs(table.keys(o):sort()) do
+							propsList:addChild(UITextField{
+								owner = self,
+								pos = {x, y},
+								width = 80,
+								overflow = 'hidden',
+								value = tolua(k),
+							})
+							propsList:addChild(UITextField{
+								owner = self,
+								pos = {x+81, y},
+								width = 80,
+								overflow = 'hidden',
+								value = tolua(o[k]),
+							})
+							x, y = 0, y + 8
+						end
+					end,
+				},
+			})
+			x, y = 0, y + 8
+		end
 	end
 end
 
