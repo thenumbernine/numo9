@@ -84,6 +84,7 @@ blob:
 
 --]]
 local ffi = require 'ffi'
+local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default to _G...
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 
@@ -238,7 +239,8 @@ function EditLevel:update()
 				-- should I even mattrans?
 				app:mattrans(x,y,z)
 
-				editorDrawObject(o, self.levelData)
+				local res, msg = xpcall(editorDrawObject, nil, o, self.levelData)
+				if not res then print(msg) end
 
 				--[[[
 				if o.class then
