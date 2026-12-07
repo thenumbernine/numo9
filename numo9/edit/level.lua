@@ -61,7 +61,7 @@ blob:
 	pos				(not an arg / mattrans)
 	scale			(not an arg / matscale)
 	angle			(not an arg / matrot)
-	voxel			(voxelmapIndex)
+	voxelmap		(voxelmapIndex)
 	sheet			(sheetIndex)
 	palette			(not an arg.  ram.paletteBlobIndex)
 	paletteOffset
@@ -502,8 +502,25 @@ function EditLevel:update()
 
 				-- TODO angle ...
 
-				local res, msg = xpcall(editorDrawObject, nil, o, self.levelData)
-				if not res then print(msg) end
+				local success, result = xpcall(editorDrawObject, nil, o, self.levelData)
+				if not success then
+					print(result)
+				elseif not result then
+					-- return true to skip this
+					local pushPal
+					if o.palette then
+						pushPal = app.ram.paletteBlobIndex
+						app.ram.paletteBlobIndex = o.palette
+					end
+
+					if o.voxelmap then
+						app:drawVoxelMap(o.voxelmap, o.sheet, o.paletteOffset)
+					end
+
+					if pushPal then
+						app.ram.paletteBlobIndex = pushPal
+					end
+				end
 
 				--[[[
 				if o.class then
