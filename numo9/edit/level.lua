@@ -448,10 +448,12 @@ function EditLevel:update()
 
 		for objIndex,o in ipairs(self.levelData) do
 			local color = objColor
+			local x, y, z = 0, 0, 0
+
 			-- draw object here
 			local pos = o.pos
 			if pos then
-				local x, y, z = readvec(pos)
+				x, y, z = readvec(pos)
 				local size = o.size
 				if size then
 					local sx, sy, sz = readvec(size)
@@ -491,8 +493,14 @@ function EditLevel:update()
 			--or o.class
 			then
 				ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
-				-- should I even mattrans?
 				app:mattrans(x,y,z)
+
+				if o.scale then
+					local sx, sy, sz = readvec(o.scale)
+					app:matscale(sx, sy, sz)
+				end
+
+				-- TODO angle ...
 
 				local res, msg = xpcall(editorDrawObject, nil, o, self.levelData)
 				if not res then print(msg) end
