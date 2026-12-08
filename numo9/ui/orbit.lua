@@ -19,6 +19,7 @@ function Orbit:init(app)
 	self.scale = 1
 	self.moveSpeed = .3
 	self.ortho = false
+	self.orthoWidth = 1.2
 	self.angle = quatd():fromAngleAxis(1, 0, 0, 30)
 	self.orbit = vec3d(0,0,0)
 	self.pos = self.angle:zAxis() * 1.5 + self.orbit
@@ -45,8 +46,6 @@ function Orbit:beginDraw()
 	ffi.copy(self.viewMatPush, app.ram.viewMat, ffi.sizeof(self.viewMatPush))
 	ffi.copy(self.projMatPush, app.ram.projMat, ffi.sizeof(self.projMatPush))
 
-	--local mouseHandled = self:handleInput()
-
 	local ar = app.width / app.height
 
 	-- draw orientation widget
@@ -68,7 +67,7 @@ function Orbit:beginDraw()
 	app:matident(1)
 	app:matident(2)
 	if self.ortho then
-		local r = 1.2
+		local r = self.orthoWidth
 		local zn, zf = -1000, 1000
 		app:matortho(
 			-ar * r,
@@ -88,8 +87,6 @@ function Orbit:beginDraw()
 	app:matrot(-math.rad(th),x,y,z, 1)
 	app:mattrans(-self.pos.x, -self.pos.y, -self.pos.z, 1)
 	app:matscale(self.scale, self.scale, self.scale, 1)
-
-	--return mouseHandled
 end
 
 function Orbit:endDraw()
@@ -187,14 +184,22 @@ function Orbit:handleKeys(edit)
 	-- wasd should have been esdf ...
 	-- home row!
 	if app:key'w' then
-		local x,y,z = self.angle:zAxisUnpack()
-		self.pos:madToComp(-self.moveSpeed, x,y,z)
-		self.orbit:madToComp(-self.moveSpeed, x,y,z)
+		if self.ortho then
+			self.orthoWidth = self.orthoWidth * math.exp(-.1 * self.moveSpeed)
+		else
+			local x,y,z = self.angle:zAxisUnpack()
+			self.pos:madToComp(-self.moveSpeed, x,y,z)
+			self.orbit:madToComp(-self.moveSpeed, x,y,z)
+		end
 	end
 	if app:key's' then
-		local x,y,z = self.angle:zAxisUnpack()
-		self.pos:madToComp(self.moveSpeed, x,y,z)
-		self.orbit:madToComp(self.moveSpeed, x,y,z)
+		if self.ortho then
+			self.orthoWidth = self.orthoWidth * math.exp(.1 * self.moveSpeed)
+		else
+			local x,y,z = self.angle:zAxisUnpack()
+			self.pos:madToComp(self.moveSpeed, x,y,z)
+			self.orbit:madToComp(self.moveSpeed, x,y,z)
+		end
 	end
 	if app:key'a' then
 		local x,y,z = self.angle:xAxisUnpack()

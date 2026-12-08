@@ -1230,7 +1230,9 @@ function EditMesh3D:update()
 		vtxs = mesh3DBlob:getVertexPtr()
 		inds = mesh3DBlob:getIndexPtr()
 
-		handled = orbit:beginDraw() or handled
+		orbit:beginDraw()
+		-- TODO use handleMouseMove from within a widget
+		handled = orbit:handleInput() or handled
 
 		app:matscale(voxelVertexScale_x2_inv, voxelVertexScale_x2_inv, voxelVertexScale_x2_inv)
 

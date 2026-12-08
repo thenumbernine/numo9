@@ -308,22 +308,24 @@ function EditLevel:init(args)
 		if e.type == 'mousemove' then
 			-- world space mouse pos and dir
 			--local mousePos, mouseDir = getMouseRay() -- I don't trust this
-			local mousePos, mouseDir = self.mousePos:clone(), self.mouseDir:clone()
+			local mousePos, mouseDir = self.mousePos, self.mouseDir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
 --print('obj', objIndex)
 --print('mousePos', mousePos, 'mouseDir', mouseDir)
-				local objMousePos = mousePos:clone()
-				local objMouseDir = mouseDir:clone()
+				local objMousePos = self.mousePos:clone()
+				local objMouseDir = self.mouseDir:clone()
 
 				local ox,oy,oz = 0,0,0
 				if o.pos then
 					ox,oy,oz = readvec(o.pos)
 --print('pos', ox, oy, oz)
-					objMousePos:madToComp(-1, ox,oy,oz)
+					--objMousePos:madToComp(-1, ox,oy,oz)
+					objMousePos.x = objMousePos.x - ox
+					objMousePos.y = objMousePos.y - oy
+					objMousePos.z = objMousePos.z - oz
 --print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
 				end
---[=[
 
 				-- inverse-transform mouse ray into object's local space
 				local sx, sy, sz = 1, 1, 1
@@ -340,91 +342,75 @@ function EditLevel:init(args)
 --print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
 				end
 
-				if o.isTilemap and o.tileSize then
+				local param
+				if o.isTilemap
+				and type(o.tileSize) == 'table'
+				and #o.tileSize >= 2
+				then
 --print('using o.isTilemap + o.tileSize')
 					local tileSizeX, tileSizeY = readvec(o.tileSize)
 --print('tileSize', tileSizeX, tileSizeY)
-					local param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
-					-- tileSize is xy
-					if param >= 0 and param < math.huge then
---print('param', param)
-						local tx = objMousePos.x + objMouseDir.x * param
-						local ty = objMousePos.y + objMouseDir.y * param
-						local tz = objMousePos.z + objMouseDir.z * param	-- should always be zero...
+					param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
+
+					-- intersect point in obj-space
+					local tx = objMousePos.x + objMouseDir.x * param
+					local ty = objMousePos.y + objMouseDir.y * param
 --print('mouse ray in object space', tx, ty, tz)
-						if tx >= 0 and tx < tileSizeX
+					if not (tx >= 0 and tx < tileSizeX
 						and ty >= 0 and ty < tileSizeY
-						then
-							-- have an intersection with the box
-							-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
-							local mx = tx * sx + ox
-							local my = ty * sy + oy
-							local mz = tz * sz + oz
---print('mouse ray intersect in world space', mx, my, mz)
-							local distSq = mousePos:distSqComp(mx, my, mz)
---print('distSq', distSq)
-							if distSq <= bestDistSq then
---print('...is best')
-								bestDistSq = distSq
-								bestObjIndex = objIndex
-							end
-						end
+					) then
+						param = nil
 					end
 
 				elseif o.bbox then
-					--[[ TODO how to standardize bbox ... maybe I shoudl use .min .max & .x .y .z ?
-					local d, sideIndex = lineBoxDist(
-						o.bbox,
-						mousePos,
-						mouseDir
-					)
-					if d then
-						self.selectedIndex = objIndex
+					local min = o.bbox.min or o.bbox[1]
+					local max = o.bbox.max or o.bbox[2]
+					if type(min) == 'table' and #min == 3
+					and type(max) == 'table' and #max == 3
+					then
+						local box = box3d()
+						box.min:set(readvec(min))
+						box.max:set(readvec(max))
+						param = lineBoxDist(box, objMousePos, objMouseDir)
 					end
-					--]]
-				elseif o.size then
+				elseif type(o.size) == 'table'
+				and #o.size == 3
+				then
 --print('using o.pos+o.size')
 					local box = box3d()
 					box.max:set(readvec(o.size))
-					local param, sideIndex = lineBoxDist(box, objMousePos, objMouseDir)
---print('param', param)
-					if param then
-						-- TODO 'bestParam' ?
-						local tx = objMousePos.x + objMouseDir.x * param
-						local ty = objMousePos.y + objMouseDir.y * param
-						local tz = objMousePos.z + objMouseDir.z * param
---print('mouse ray intersect in local space', tx, ty, tz)
-						local mx = tx * sx + ox
-						local my = ty * sy + oy
-						local mz = tz * sz + oz
---print('mouse ray intersect in 3D space', mx, my, mz)
-						local distSq = mousePos:distSqComp(mx, my, mz)
---print('distSq', distSq)
-						if distSq <= bestDistSq then
---print('...is best')
-							bestDistSq = distSq
-							bestObjIndex = objIndex
-						end
-					end
+					param = lineBoxDist(box, objMousePos, objMouseDir)
 				else
---]=]do
 --print('obj pos', ox, oy, oz)
 --print('mouseLine', mousePos, mouseDir)
 					-- just go by ray distance
-					local param = linePointClosestParam(mousePos, mouseDir, vec3d(ox, oy, oz))
---print('param to closest pt', param)
-					if param >= 0 then
-						local closestPt = mousePos + mouseDir * param
---print('closest pt', closestPt)
-						local distSq = mousePos:distSq(closestPt)
---print('dist to closest pt', math.sqrt(distSq))
-						if distSq <= bestDistSq then
---print('...is best', objIndex)
-							bestDistSq = distSq
-							bestObjIndex = objIndex
-						end
+					param = linePointClosestParam(objMousePos, objMouseDir, vec3d(0,0,0))
+				end
+
+				-- tileSize is xy
+				if param and param >= 0 then
+--print('param', param)
+					-- intersect point in obj-space
+					local tx = objMousePos.x + objMouseDir.x * param
+					local ty = objMousePos.y + objMouseDir.y * param
+					local tz = objMousePos.z + objMouseDir.z * param	-- should always be zero...
+--print('mouse ray in object space', tx, ty, tz)
+					-- have an intersection with the box
+					-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
+					local mx = tx * sx + ox
+					local my = ty * sy + oy
+					local mz = tz * sz + oz
+--print('mouse ray intersect in world space', mx, my, mz)
+					--local distSq = mousePos:distSqComp(mx, my, mz)
+					local distSq = (mousePos.x - mx)^2 + (mousePos.y - my)^2 + (mousePos.z - mz)^2
+--print('distSq', distSq)
+					if distSq <= bestDistSq then
+--print('...is best')
+						bestDistSq = distSq
+						bestObjIndex = objIndex
 					end
 				end
+
 				if bestObjIndex then
 					self.hoverObjIndex = bestObjIndex
 				end
@@ -474,6 +460,9 @@ function EditLevel:onCartLoad()
 
 	self.orbit = Orbit(self.app)
 	self.orbit.pos.z = 5
+	self.orbit.angle:set(0,0,0,1)
+	self.orbit.ortho = true
+	self.orbit.orthoWidth = 16
 
 	self.selectedIndex = 1
 	self.hoverObjIndex = 1
@@ -922,7 +911,9 @@ function EditLevel:update()
 
 	end
 
-	if not self:newUI_update() then
+	if not self:newUI_update()
+	and type(self.objectList) == 'table'
+	then
 		self.orbit:handleKeys(self)
 	end
 end
