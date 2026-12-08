@@ -47,13 +47,14 @@ function EditCode:init(args)
 		valueKey = 'useLineNumbers',
 	})
 
-	self:addChild(UIBlobSelect{
+	self.codeBlobSelect = UIBlobSelect{
 		owner = self,
 		pos = {80, 0},
 		blobName = self.blobType,
 		valueTable = self,
 		valueKey = self.blobIndexField,
-	})
+	}
+	self:addChild(self.codeBlobSelect)
 
 	self:onCartLoad()
 end
@@ -70,6 +71,9 @@ end
 function EditCode:setBlobIndex(i)
 	self[self.blobIndexField] = i
 	self[self.blobField] = self.app.blobs[self.blobType][self[self.blobIndexField]+1]
+
+	-- TODO 'addgetset' for self.blobIndexField...
+	self.codeBlobSelect.textfield.value = tostring(i)
 
 	-- update textarea underlying vec as well ...
 	-- TODO more proper way would be to memcpy back and forth and keep the two buffers separate ....

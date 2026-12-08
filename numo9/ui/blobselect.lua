@@ -48,7 +48,7 @@ function UIBlobSelect:init(args)
 	self.textfield = UITextField{
 		owner = self.owner,
 		pos = {0, 0},
-		width = args.width or 12,
+		width = args.width or 18,
 		-- TODO update when the value key changes
 		value = tostring(self.valueTable[valueKey]),
 		tooltip = blobName,

@@ -250,7 +250,7 @@ function UI:edit_tset(tilemapBlobIndex, x, y, value)
 	app:net_pokew(addr, value)
 end
 
--- editor calsl this when it replaces a blob
+-- editor calls this when it replaces a blob
 -- TODO straighten out this vs App:updateBlobChanges ...
 function UI:updateBlobChanges()
 	local app = self.app

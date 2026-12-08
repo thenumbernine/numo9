@@ -181,6 +181,26 @@ function EditLevel:init(args)
 
 	x, y = 0, y + 8
 
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '<',
+		tooltip = 'goto code',
+		isset = function()
+			return self.codeBlob
+		end,
+		events = {
+			click = function(target, e)
+				if not self.codeBlob then return end
+				local codeBlobIndex = app.blobs.code:findi(self.codeBlob)
+				app.editMode = 'code'
+				app:setMenu(app.editCode)
+				app.editCode:setBlobIndex(codeBlobIndex-1)
+			end,
+		},
+	})
+	x = x + 7
+
 	self.codeTextField = UITextField{
 		owner = self,
 		pos = {x, y},
@@ -189,15 +209,15 @@ function EditLevel:init(args)
 			change = function(target, e)
 				local modname = target.value
 				local fn = modname:gsub('%.', '/')
-				self.codeBlob = app.codeBlobForFilename[fn..'.lua']
+				local index = tonumber(target.value)
+				self.codeBlob =
+					-- first try path with /'s and .lua/.rua's
+					app.codeBlobForFilename[modname]
+					-- next try require-path with .'s
+					or app.codeBlobForFilename[fn..'.lua']
 					or app.codeBlobForFilename[fn..'.rua']
-				-- or if it's just a number (and no 'require #' exists) then just use that blob #
-				if not self.codeBlob then
-					local index = tonumber(target.value)
-					if index then
-						self.codeBlob = app.blobs.code[1+index]
-					end
-				end
+					-- or if it's just a number, then just use that blob #
+					or (index and app.blobs.code[1+index])
 
 				if self.codeBlob then
 					target.tooltip = nil
@@ -637,6 +657,7 @@ function EditLevel:writeCodeBlob()
 	local n = #data+1
 	self.codeBlob.vec:resize(n)
 	ffi.copy(self.codeBlob.vec.v, data, n)
+	self:updateBlobChanges()
 end
 
 local objColor = 12
