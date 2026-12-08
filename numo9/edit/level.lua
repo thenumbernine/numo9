@@ -91,6 +91,7 @@ local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default 
 local vec2d = require 'vec-ffi.vec2d'
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
+local sdl = require 'sdl'
 
 local Orbit = require 'numo9.ui.orbit'
 
@@ -252,6 +253,7 @@ function EditLevel:init(args)
 			click = function(target, e) e:stopPropagation() end,
 			wheel = function(target, e)
 				-- TODO generic 'scrollable', and bound to max of size & contentSize
+				e:stopPropagation()
 				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
 				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
 			end,
@@ -265,6 +267,7 @@ function EditLevel:init(args)
 		size = {160, 240},
 		visibility = 'hidden',
 		overflow = 'hidden',
+		-- TODO size to fit content ... on update, contentSize ... for now i'll put in this update
 		zIndex = 6,
 		-- TODO scrollbars...
 		events = {
@@ -273,6 +276,7 @@ function EditLevel:init(args)
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
 			wheel = function(target, e)
+				e:stopPropagation()
 				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
 				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
 			end,
@@ -280,7 +284,7 @@ function EditLevel:init(args)
 	}
 	self:addChild(self.propsList)
 
-	-- not same as in edit.voxelmap and edit.voxcolormap
+	--[[ not same as in edit.voxelmap and edit.voxcolormap
 	-- those step the origin fwd a small bit
 	local function getMouseRay()
 		local mousePos = self.orbit.pos:clone()
@@ -295,6 +299,7 @@ function EditLevel:init(args)
 
 		return mousePos, mouseDir
 	end
+	--]]
 
 	local function mapViewMouse(mapView, e)
 		if not self.objectList then return end
@@ -448,6 +453,16 @@ function EditLevel:init(args)
 	end
 	self:addChild(self.mapView)
 
+	self.uiRoot:addEventListener('keydown', function(uiRoot, e)
+		if e.sdl.key.key == sdl.SDLK_TAB then
+			local propsList = self.propsList
+			if propsList.visibility ~= 'hidden' then
+				propsList.visibility = 'hidden'
+			else
+				self:openPropsList()
+			end
+		end
+	end)
 
 	self:onCartLoad()
 end
@@ -562,124 +577,132 @@ function EditLevel:readCodeBlob()
 						self.selectedIndex = i
 					end,
 					click = function()
-						local propsList = self.propsList
-						propsList.visibility = 'visible'
-						for i=#propsList.children,1,-1 do
-							propsList.children[i]:remove()
-						end
-						propsList.scrollOffset:set(0,0)
-						local x, y = 0, 0
-						propsList:addChild(UIButton{
-							owner = self,
-							pos = {x, y},
-							text = 'X',
-							events = {
-								click = function()
-									propsList.visibility = 'hidden'
-								end,
-							},
-						})
-						x = x + 7
-						propsList:addChild(UIButton{
-							owner = self,
-							pos = {x, y},
-							text = '+',
-							events = {
-								click = function()
-									-- TODO
-								end,
-							},
-						})
-						x = x + 7
-						propsList:addChild(UIButton{
-							owner = self,
-							pos = {x, y},
-							text = '-',
-							events = {
-								click = function()
-									-- TODO
-								end,
-							},
-						})
-						x = x + 7
-						propsList:addChild(UIButton{
-							owner = self,
-							pos = {x, y},
-							text = upchar,
-							events = {
-								click = function()
-									-- TODO
-								end,
-							},
-						})
-						x = x + 7
-						propsList:addChild(UIButton{
-							owner = self,
-							pos = {x, y},
-							text = downchar,
-							events = {
-								click = function()
-									-- TODO
-								end,
-							},
-						})
-						x, y = 0, y + 8
-						local okeys = table.keys(o):sort()
-						for ki=1,#okeys do
-							propsList:addChild(UITextField{
-								owner = self,
-								pos = {x, y},
-								width = 80,
-								overflow = 'hidden',
-								value = tolua(okeys[ki]),
-								events = {
-									change = function(target, e)
-										local success, result = pcall(fromlua, target.value)
-										if not success then
-											target.tooltip = result
-											target.bgDesel = 2
-											-- TODO tooltip red background
-										else
-											target.tooltip = nil
-											target.bgDesel = nil
-											o[okeys[ki]] = nil
-											okeys[ki] = result
-											o[okeys[ki]] = nil
-											self:writeCodeBlob()
-										end
-									end,
-								},
-							})
-							propsList:addChild(UITextField{
-								owner = self,
-								pos = {x+81, y},
-								width = 80,
-								overflow = 'hidden',
-								value = tolua(o[okeys[ki]]),
-								events = {
-									change = function(target, e)
-										local success, result = pcall(fromlua, target.value)
-										if not success then
-											target.tooltip = result
-											target.bgDesel = 2
-											-- TODO tooltip red background
-										else
-											target.tooltip = nil
-											target.bgDesel = nil
-											o[okeys[ki]] = result
-											self:writeCodeBlob()
-										end
-									end,
-								},
-							})
-							x, y = 0, y + 8
-						end
+						self.selectedIndex = i
+						self:openPropsList()
 					end,
 				},
 			}
 			self.objectListPopup:addChild(button)
 			x, y = 0, y + 8
 		end
+	end
+end
+
+function EditLevel:openPropsList()
+	local propsList = self.propsList
+	propsList.visibility = 'visible'
+	for i=#propsList.children,1,-1 do
+		propsList.children[i]:remove()
+	end
+	propsList.scrollOffset:set(0,0)
+	local x, y = 0, 0
+	propsList:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'X',
+		events = {
+			click = function()
+				propsList.visibility = 'hidden'
+			end,
+		},
+	})
+	x = x + 7
+	propsList:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '+',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	propsList:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = '-',
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	propsList:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = upchar,
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x = x + 7
+	propsList:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = downchar,
+		events = {
+			click = function()
+				-- TODO
+			end,
+		},
+	})
+	x, y = 0, y + 8
+	local o = self.objectList[self.selectedIndex]
+	if not o then return end
+
+	local okeys = table.keys(o):sort()
+	for ki=1,#okeys do
+		propsList:addChild(UITextField{
+			owner = self,
+			pos = {x, y},
+			width = 80,
+			overflow = 'hidden',
+			value = tolua(okeys[ki]),
+			events = {
+				change = function(target, e)
+					local success, result = pcall(fromlua, target.value)
+					if not success then
+						target.tooltip = result
+						target.bgDesel = 2
+						-- TODO tooltip red background
+					else
+						target.tooltip = nil
+						target.bgDesel = nil
+						o[okeys[ki]] = nil
+						okeys[ki] = result
+						o[okeys[ki]] = nil
+						self:writeCodeBlob()
+					end
+				end,
+			},
+		})
+		propsList:addChild(UITextField{
+			owner = self,
+			pos = {x+81, y},
+			width = 512,
+			overflow = 'hidden',
+			value = tolua(o[okeys[ki]]),
+			events = {
+				change = function(target, e)
+					local success, result = pcall(fromlua, target.value)
+					if not success then
+						target.tooltip = result
+						target.bgDesel = 2
+						-- TODO tooltip red background
+					else
+						target.tooltip = nil
+						target.bgDesel = nil
+						o[okeys[ki]] = result
+						self:writeCodeBlob()
+					end
+				end,
+			},
+		})
+		x, y = 0, y + 8
 	end
 end
 
@@ -713,11 +736,30 @@ function EditLevel:update()
 	local ram = app.ram
 	local gameEnv = app.gameEnv
 
+	local mouseULX = tonumber(app.ram.mousePos.x)
+	local mouseULY = tonumber(app.ram.mousePos.y)
+	app:matMenuReset()
+	local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
+	local mousePos = self.orbit.pos:clone()
+	local mouseCoeff = vec2d(
+		(mouseX - 128) / 128,
+		-(mouseY - 128) / 128)
+	local fwd = -self.orbit.angle:zAxis()
+	local mouseDir = fwd
+		+ self.orbit.angle:xAxis() * mouseCoeff.x
+		+ self.orbit.angle:yAxis() * mouseCoeff.y
+	self.mouseCoeff = mouseCoeff
+	self.mousePos = mousePos
+	self.mouseDir = mouseDir
+
+
 	self.mapView.pos:set(0, 16)
 	self.mapView.size:set(
 		self.mapView.parent.size.x,
 		self.mapView.parent.size.y - 16
 	)
+
+	self.propsList.size:set(self.propsList.contentBBox.max)
 
 	-- accepts object
 	local editorDrawObject = gameEnv and gameEnv.numo9_editorDrawObject
@@ -733,28 +775,16 @@ function EditLevel:update()
 			app:drawMenuText(self.levelLoadErr, 0, 16)
 		end
 	else
-		local mousePos = self.orbit.pos:clone()
-		local mouseX, mouseY = app.ram.mousePos:unpack()
-		local mouseCoeff = vec2d(
-			2 * (mouseX - .5 * app.width) / app.height,
-			-2 * (mouseY - .5 * app.height) / app.height)
-		local mouseDir =
-			- self.orbit.angle:zAxis()
-			+ self.orbit.angle:xAxis() * mouseCoeff.x
-			+ self.orbit.angle:yAxis() * mouseCoeff.y
-		self.mouseCoeff = mouseCoeff
-		self.mousePos = mousePos
-		self.mouseDir = mouseDir
-
 		self.orbit:beginDraw()
 
+		local fwd = -self.orbit.angle:zAxis()
 		app:drawSolidLine3D(
-			0,--self.mousePos.x + self.mouseDir.x * 2,
-			0,--self.mousePos.y + self.mouseDir.y * 2,
-			0,--self.mousePos.z + self.mouseDir.z * 2,
-			self.mousePos.x + self.mouseDir.x * 100,
-			self.mousePos.y + self.mouseDir.y * 100,
-			self.mousePos.z + self.mouseDir.z * 100,
+			self.mousePos.x + fwd.x * 10,
+			self.mousePos.y + fwd.y * 10,
+			self.mousePos.z + fwd.z * 10,
+			self.mousePos.x + self.mouseDir.x * 10,
+			self.mousePos.y + self.mouseDir.y * 10,
+			self.mousePos.z + self.mouseDir.z * 10,
 			2)
 
 		for objIndex,o in ipairs(self.objectList) do
@@ -890,11 +920,11 @@ function EditLevel:update()
 		app:drawMenuText(tostring(self.mouseDir), 0, 32)
 		app:drawMenuText(tostring(self.mouseCoeff), 0, 40)
 
-
-		self.orbit:handleKeys(self)
 	end
 
-	self:newUI_update()
+	if not self:newUI_update() then
+		self.orbit:handleKeys(self)
+	end
 end
 
 return EditLevel

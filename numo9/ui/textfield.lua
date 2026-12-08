@@ -115,8 +115,12 @@ function UITextField:draw(...)
 
 	UITextField.super.draw(self, ...)
 
+	local isActive = self.owner.uiRoot.activeElement == self
+
 	local fg, bg
-	if self.isMouseOver or self.selfOrChildHasFocus then
+	if isActive
+	or self.isMouseOver	-- different color for hover?
+	then
 		fg, bg = self.fgSel, self.bgSel
 	else
 		fg, bg = self.fgDesel, self.bgDesel
@@ -129,9 +133,13 @@ function UITextField:draw(...)
 		false,	-- borderOnly
 		false,	-- round
 		app.paletteMenuTex)
-	app:drawMenuText(self.value, 0, 0, fg, bg)
 
-	if self.selfOrChildHasFocus
+	app:drawMenuText(
+		self.value,
+		-5*math.max(0, self.textFieldCursorLoc - self.size.x/5),
+		0, fg, bg)
+
+	if isActive
 	and getTime() % 1 < .5
 	then
 		app:drawSolidRect(
