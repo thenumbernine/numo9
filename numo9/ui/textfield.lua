@@ -53,15 +53,15 @@ function UITextField:onKeyDown(e)
 	local keycode = sdlSymToKeyCode[sdlkey]
 	if not keycode then return end
 
-	local ch = getAsciiForKeyCode(keycode, shift)
-	if not ch then return end
-
 	-- TODO lots in common with editcode ... hmmm ...
 	local app = self.owner.app
 	local shift = app:key'lshift' or app:key'rshift'
 
+	local ch = getAsciiForKeyCode(keycode, shift)
+
 	if keycode == keyCodeForName.backspace then
-		self.value = self.value:sub(1, math.max(0, self.textFieldCursorLoc - 1)) .. self.value:sub(math.max(0, self.textFieldCursorLoc+1))
+		self.value = self.value:sub(1, math.max(0, self.textFieldCursorLoc - 1))
+			.. self.value:sub(math.max(0, self.textFieldCursorLoc+1))
 		self.textFieldCursorLoc = math.max(0, self.textFieldCursorLoc - 1)
 
 		self:triggerEvents('input', false, e)
@@ -81,9 +81,15 @@ function UITextField:onKeyDown(e)
 			-- but also, enter shouldn't trigger focus.  click-to-select (or tab-to-select?) should...
 			self.root:setFocusWidget(self.root, e)
 		end
+	elseif keycode == keyCodeForName.left then
+		self.textFieldCursorLoc = math.clamp(self.textFieldCursorLoc - 1, 0, #self.value)
+	elseif keycode == keyCodeForName.right then
+		self.textFieldCursorLoc = math.clamp(self.textFieldCursorLoc + 1, 0, #self.value)
 	elseif ch then
-		self.value = self.value:sub(1, self.textFieldCursorLoc) .. string.char(ch) .. self.value:sub(self.textFieldCursorLoc+1)
-		self.textFieldCursorLoc = math.clamp(#self.value, 0, self.textFieldCursorLoc + 1)
+		self.value = self.value:sub(1, self.textFieldCursorLoc)
+			.. string.char(ch)
+			.. self.value:sub(self.textFieldCursorLoc+1)
+		self.textFieldCursorLoc = math.clamp(self.textFieldCursorLoc + 1, 0, #self.value)
 
 		self:triggerEvents('input', false, e)
 	end
@@ -133,7 +139,7 @@ function UITextField:draw(...)
 			0,
 			menuFontWidth,
 			spriteSize.y,
-			0xc,
+			12,
 			nil,
 			nil,
 			app.paletteMenuTex

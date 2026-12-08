@@ -88,6 +88,7 @@ local table = require 'ext.table'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
 local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default to _G...
+local vec2d = require 'vec-ffi.vec2d'
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 
@@ -97,7 +98,7 @@ local numo9_geometry = require 'numo9.geometry'
 local drawBox = numo9_geometry.drawBox
 local lineBoxDist = numo9_geometry.lineBoxDist
 local axisAlignedPlaneLineIntersectParam = numo9_geometry.axisAlignedPlaneLineIntersectParam
-local EditLevel = require 'numo9.ui':subclass()
+local linePointClosestParam = numo9_geometry.linePointClosestParam
 
 local numo9_rom = require 'numo9.rom'
 local matArrType = numo9_rom.matArrType
@@ -119,6 +120,8 @@ local function readvec(v)
 		v.z or v[3] or 0
 end
 
+
+local EditLevel = require 'numo9.ui':subclass()
 
 function EditLevel:init(args)
 	EditLevel.super.init(self, args)
@@ -277,23 +280,18 @@ function EditLevel:init(args)
 	}
 	self:addChild(self.propsList)
 
-	-- same as in edit.voxelmap and edit.voxcolormap
+	-- not same as in edit.voxelmap and edit.voxcolormap
+	-- those step the origin fwd a small bit
 	local function getMouseRay()
-		-- mouse line, intersect only with far bounding planes of the voxelmap
-		-- or intersect with march through the voxelmap
-		-- how to get mouse line?
-		-- transform mouse coords by view matrix
 		local mousePos = self.orbit.pos:clone()
-		local mouseX = tonumber(app.ram.mousePos.x)
-		local mouseY = tonumber(app.ram.mousePos.y)
-		-- assume fov is 90°
+		local mouseX, mouseY = app.ram.mousePos:unpack()
+		local mouseCoeff = vec2d(
+			2 * (mouseX - .5 * app.width) / app.height,
+			-2 * (mouseY - .5 * app.height) / app.height)
 		local mouseDir =
 			- self.orbit.angle:zAxis()
-			+ self.orbit.angle:xAxis() * (mouseX / app.width - .5)
-			- self.orbit.angle:yAxis() * (mouseY / app.height - .5)
-
-		-- step along dir a small bit so all ray origins aren't in the same spot (which gets us into a bad place when deciding which way to go when raytracing)
-		mousePos = mousePos + .1 * mouseDir
+			+ self.orbit.angle:xAxis() * mouseCoeff.x
+			+ self.orbit.angle:yAxis() * mouseCoeff.y
 
 		return mousePos, mouseDir
 	end
@@ -303,60 +301,70 @@ function EditLevel:init(args)
 		local bestDistSq = math.huge
 		local bestObjIndex
 		if e.type == 'mousemove' then
+			-- world space mouse pos and dir
+			--local mousePos, mouseDir = getMouseRay() -- I don't trust this
+			local mousePos, mouseDir = self.mousePos:clone(), self.mouseDir:clone()
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
-				local mousePos, mouseDir = getMouseRay()
+--print('obj', objIndex)
+--print('mousePos', mousePos, 'mouseDir', mouseDir)
+				local objMousePos = mousePos:clone()
+				local objMouseDir = mouseDir:clone()
+
+				local ox,oy,oz = 0,0,0
+				if o.pos then
+					ox,oy,oz = readvec(o.pos)
+--print('pos', ox, oy, oz)
+					objMousePos:madToComp(-1, ox,oy,oz)
+--print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
+				end
+--[=[
+
 				-- inverse-transform mouse ray into object's local space
 				local sx, sy, sz = 1, 1, 1
 				if o.scale then
 					sx, sy, sz = readvec(o.scale)
+--print('scale', sx, sy, sz)
 					-- TODO if scale is < epsilon then I need to make more edge cases further down the line...
 					local isx = (math.abs(sx) < epsilon and 1 or 1/sx)
 					local isy = (math.abs(sy) < epsilon and 1 or 1/sy)
 					local isz = (math.abs(sz) < epsilon and 1 or 1/sz)
-					mousePos:set(mousePos.x * isx, mousePos.y * isy, mousePos.z * isz)
-					mouseDir:set(mouseDir.x * isx, mouseDir.y * isy, mouseDir.z * isz)
+					objMousePos:set(objMousePos.x * isx, objMousePos.y * isy, objMousePos.z * isz)
+					objMouseDir:set(objMouseDir.x * isx, objMouseDir.y * isy, objMouseDir.z * isz)
 					-- renormalize?
-				end
-				local ox,oy,oz = 0,0,0
-				if o.pos then
-					ox,oy,oz = readvec(o.pos)
-					mousePos:madToComp(-1, ox,oy,oz)
+--print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
 				end
 
 				if o.isTilemap and o.tileSize then
+--print('using o.isTilemap + o.tileSize')
 					local tileSizeX, tileSizeY = readvec(o.tileSize)
+--print('tileSize', tileSizeX, tileSizeY)
+					local param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
 					-- tileSize is xy
-					if math.abs(mouseDir.z) > epsilon then
-						-- TODO use axisAlignedPlaneLineIntersectParam
-						local param = -mousePos.z / mouseDir.z
-						if param >= 0 then
-							local tx = mousePos.x + mouseDir.x * param
-							local ty = mousePos.y + mouseDir.y * param
-							if tx >= 0 and tx < tileSizeX
-							and ty >= 0 and ty < tileSizeY
-							then
-								-- have an intersection with the box
-								-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
-								-- [[
-								local mx = tx * sx + ox
-								local my = ty * sy + oy
-								local mz = oz
-								--]]
-								--[[
-								local mx = (mousePos.x + mouseDir.x * param) * sx + ox
-								local my = (mousePos.y + mouseDir.y * param) * sy + oy
-								local mz = (mousePos.z + mouseDir.z * param) * sz + oz
-								--]]
-								local distSq = mousePos:distSqComp(mx, my, mz)
-								if distSq <= bestDistSq then
-									bestDistSq = distSq
-									bestObjIndex = objIndex
-								end
+					if param >= 0 and param < math.huge then
+--print('param', param)
+						local tx = objMousePos.x + objMouseDir.x * param
+						local ty = objMousePos.y + objMouseDir.y * param
+						local tz = objMousePos.z + objMouseDir.z * param	-- should always be zero...
+--print('mouse ray in object space', tx, ty, tz)
+						if tx >= 0 and tx < tileSizeX
+						and ty >= 0 and ty < tileSizeY
+						then
+							-- have an intersection with the box
+							-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
+							local mx = tx * sx + ox
+							local my = ty * sy + oy
+							local mz = tz * sz + oz
+--print('mouse ray intersect in world space', mx, my, mz)
+							local distSq = mousePos:distSqComp(mx, my, mz)
+--print('distSq', distSq)
+							if distSq <= bestDistSq then
+--print('...is best')
+								bestDistSq = distSq
+								bestObjIndex = objIndex
 							end
 						end
 					end
-					--local z = mousePos.z + mouseDir.z * s ... is zero
 
 				elseif o.bbox then
 					--[[ TODO how to standardize bbox ... maybe I shoudl use .min .max & .x .y .z ?
@@ -366,29 +374,59 @@ function EditLevel:init(args)
 						mouseDir
 					)
 					if d then
-						self.selectedIndex = objIndex-1
+						self.selectedIndex = objIndex
 					end
 					--]]
 				elseif o.size then
+--print('using o.pos+o.size')
 					local box = box3d()
 					box.max:set(readvec(o.size))
-					local param, sideIndex = lineBoxDist(box, mousePos, mouseDir)
+					local param, sideIndex = lineBoxDist(box, objMousePos, objMouseDir)
+--print('param', param)
 					if param then
 						-- TODO 'bestParam' ?
-						local mx = (mousePos.x + mouseDir.x * param) * sx + ox
-						local my = (mousePos.y + mouseDir.y * param) * sy + oy
-						local mz = (mousePos.z + mouseDir.z * param) * sz + oz
+						local tx = objMousePos.x + objMouseDir.x * param
+						local ty = objMousePos.y + objMouseDir.y * param
+						local tz = objMousePos.z + objMouseDir.z * param
+--print('mouse ray intersect in local space', tx, ty, tz)
+						local mx = tx * sx + ox
+						local my = ty * sy + oy
+						local mz = tz * sz + oz
+--print('mouse ray intersect in 3D space', mx, my, mz)
 						local distSq = mousePos:distSqComp(mx, my, mz)
+--print('distSq', distSq)
 						if distSq <= bestDistSq then
+--print('...is best')
+							bestDistSq = distSq
+							bestObjIndex = objIndex
+						end
+					end
+				else
+--]=]do
+--print('obj pos', ox, oy, oz)
+--print('mouseLine', mousePos, mouseDir)
+					-- just go by ray distance
+					local param = linePointClosestParam(mousePos, mouseDir, vec3d(ox, oy, oz))
+--print('param to closest pt', param)
+					if param >= 0 then
+						local closestPt = mousePos + mouseDir * param
+--print('closest pt', closestPt)
+						local distSq = mousePos:distSq(closestPt)
+--print('dist to closest pt', math.sqrt(distSq))
+						if distSq <= bestDistSq then
+--print('...is best', objIndex)
 							bestDistSq = distSq
 							bestObjIndex = objIndex
 						end
 					end
 				end
 				if bestObjIndex then
-					self.selectedIndex = bestObjIndex-1
+					self.hoverObjIndex = bestObjIndex
 				end
 			end
+		end
+		if e.type == 'mousedown' then
+			self.selectedIndex = self.hoverObjIndex
 		end
 	end
 	self.mapView = UIWidget{
@@ -422,7 +460,8 @@ function EditLevel:onCartLoad()
 	self.orbit = Orbit(self.app)
 	self.orbit.pos.z = 5
 
-	self.selectedIndex = 0
+	self.selectedIndex = 1
+	self.hoverObjIndex = 1
 
 	self:readCodeBlob()
 end
@@ -484,10 +523,10 @@ function EditLevel:readCodeBlob()
 		events = {
 			click = function()
 				if not self.objectList then
-					self.selectedIndex = 0
+					self.selectedIndex = 1
 				else
 					self.selectedIndex = self.selectedIndex - 1
-					self.selectedIndex = self.selectedIndex % #self.objectList
+					self.selectedIndex = ((self.selectedIndex-1) % #self.objectList)+1
 				end
 			end,
 		},
@@ -500,10 +539,10 @@ function EditLevel:readCodeBlob()
 		events = {
 			click = function()
 				if not self.objectList then
-					self.selectedIndex = 0
+					self.selectedIndex = 1
 				else
 					self.selectedIndex = self.selectedIndex + 1
-					self.selectedIndex = self.selectedIndex % #self.objectList
+					self.selectedIndex = ((self.selectedIndex-1) % #self.objectList)+1
 				end
 			end,
 		},
@@ -516,11 +555,11 @@ function EditLevel:readCodeBlob()
 				pos = {x, y},
 				text = '#'..i,
 				isset = function()
-					return i == self.selectedIndex+1
+					return i == self.selectedIndex
 				end,
 				events = {
 					mouseenter = function()
-						self.selectedIndex = i-1
+						self.selectedIndex = i
 					end,
 					click = function()
 						local propsList = self.propsList
@@ -646,18 +685,22 @@ end
 
 function EditLevel:writeCodeBlob()
 	if not self.codeBlob then return end
-	local data = assert(tolua((assert(self.levelData))))
+	xpcall(function()
+		local data = assert(tolua((assert(self.objectList, "couldn't find objectList"))))
 
-	data = [[
+		data = [[
 -- codeUnarchivedFormat = plain-lua
 -- codeBlobFormat = plain-lua
 
 ]]..data
 
-	local n = #data+1
-	self.codeBlob.vec:resize(n)
-	ffi.copy(self.codeBlob.vec.v, data, n)
-	self:updateBlobChanges()
+		local n = #data+1
+		self.codeBlob.vec:resize(n)
+		ffi.copy(self.codeBlob.vec.v, data, n)
+		self:updateBlobChanges()
+	end, function(err)
+		io.stderr:write(err..'\n'..debug.traceback())
+	end)
 end
 
 local objColor = 12
@@ -690,11 +733,35 @@ function EditLevel:update()
 			app:drawMenuText(self.levelLoadErr, 0, 16)
 		end
 	else
+		local mousePos = self.orbit.pos:clone()
+		local mouseX, mouseY = app.ram.mousePos:unpack()
+		local mouseCoeff = vec2d(
+			2 * (mouseX - .5 * app.width) / app.height,
+			-2 * (mouseY - .5 * app.height) / app.height)
+		local mouseDir =
+			- self.orbit.angle:zAxis()
+			+ self.orbit.angle:xAxis() * mouseCoeff.x
+			+ self.orbit.angle:yAxis() * mouseCoeff.y
+		self.mouseCoeff = mouseCoeff
+		self.mousePos = mousePos
+		self.mouseDir = mouseDir
+
 		self.orbit:beginDraw()
+
+		app:drawSolidLine3D(
+			0,--self.mousePos.x + self.mouseDir.x * 2,
+			0,--self.mousePos.y + self.mouseDir.y * 2,
+			0,--self.mousePos.z + self.mouseDir.z * 2,
+			self.mousePos.x + self.mouseDir.x * 100,
+			self.mousePos.y + self.mouseDir.y * 100,
+			self.mousePos.z + self.mouseDir.z * 100,
+			2)
 
 		for objIndex,o in ipairs(self.objectList) do
 			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
-			local color = objIndex == self.selectedIndex+1 and selColor or objColor
+			local color = objIndex == self.selectedIndex and selColor
+				or objIndex == self.hoverObjIndex and 3
+				or objColor
 
 			-- draw object here
 			if o.pos then
@@ -810,12 +877,19 @@ function EditLevel:update()
 				--]]
 
 			end
+
 			ffi.copy(ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
 			app:onModelMatChange()
 		end
 
 		self.orbit:endDraw()
 		app:drawMenuText(#self.objectList.." objects", 4, 16)
+
+
+		app:drawMenuText(tostring(self.mousePos), 0, 24)
+		app:drawMenuText(tostring(self.mouseDir), 0, 32)
+		app:drawMenuText(tostring(self.mouseCoeff), 0, 40)
+
 
 		self.orbit:handleKeys(self)
 	end

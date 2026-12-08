@@ -105,10 +105,33 @@ local function drawBox(app, box, color)
 	end
 end
 
+--[[
+line point closest distance parameter:
+r(t) = a + v t
+d^2 = (a + v t - x)^2
+d^2 = (a-x)^2 - 2(a-x) ⋅ v t + v^2 t^2
+∂(d^2)/∂t = 2 (a - x) ⋅ v + 2 v^2 t
+minima at:
+0 = 2 (a - x) ⋅ v + 2 v^2 t
+-2 (a - x) ⋅ v = 2 v^2 t
+t = (x - a) ⋅ v / v^2
+
+point on line at closest point to another:
+r(t) = a + v * (x - a) ⋅ v / v^2
+
+distance from line's closest point to that point:
+|r(t) - a| = |v * (x - a) ⋅ v / v^2|
+|r(t) - a| = (x - a) ⋅ v / |v|
+--]]
+local function linePointClosestParam(linePos, lineDir, pt)
+	return lineDir:dot(pt - linePos) / lineDir:dot(lineDir)
+end
+
 return {
 	dirsForSide = dirsForSide,
 	planeLineIntersectParam = planeLineIntersectParam,
 	axisAlignedPlaneLineIntersectParam = axisAlignedPlaneLineIntersectParam,
 	lineBoxDist = lineBoxDist,
+	linePointClosestParam = linePointClosestParam,
 	drawBox = drawBox,
 }

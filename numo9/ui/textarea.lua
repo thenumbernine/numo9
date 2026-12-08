@@ -420,6 +420,11 @@ function UITextArea:popUndo(redo)
 	self:refreshCursorColRowForLoc()
 end
 
+function UITextArea:onWheel(e)
+	UITextArea.super.onWheel(self, e)
+	self:moveCursor(e.sdl.wheel.x, -e.sdl.wheel.y)
+end
+
 function UITextArea:onMouseDown(e)
 	UITextArea.super.onMouseDown(self, e)
 	self:updateSelMouseCursor(e)
