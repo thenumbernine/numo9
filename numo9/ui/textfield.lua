@@ -18,6 +18,11 @@ local UITextField = UIWidget:subclass()
 UITextField.tag = 'textfield'
 UITextField.tabStop = true
 
+-- TODO standardize colors better
+UITextField.fgDesel = 0xd
+UITextField.bgDesel = 8
+UITextField.fgSel = 0xd
+UITextField.bgSel = 9
 function UITextField:init(args)
 	UITextField.super.init(self, args)
 
@@ -31,11 +36,10 @@ function UITextField:init(args)
 	self.size.y = spriteSize.y
 
 	-- colors
-	-- TODO standardize colors better
-	self.fgDesel = args.fgDesel or 0xd
-	self.bgDesel = args.bgDesel or 8
-	self.fgSel = args.fgSel or 0xd
-	self.bgSel = args.bgSel or 9
+	self.fgDesel = args.fgDesel
+	self.bgDesel = args.bgDesel
+	self.fgSel = args.fgSel
+	self.bgSel = args.bgSel
 end
 
 function UITextField:onKeyDown(e)
@@ -62,10 +66,21 @@ function UITextField:onKeyDown(e)
 
 		self:triggerEvents('input', false, e)
 	elseif keycode == keyCodeForName['return'] then
-		-- change is on 'commit', i.e. key 'enter' or blur
-		self:triggerEvents('change', false, e)
-		-- this will mess up 'e':
-		self.root:setFocusWidget(self.root, e)
+		-- TODO only call this if the value has changed since we got focus ...
+		if e.type == 'keydown' then
+
+			-- change is on 'commit', i.e. key 'enter' or blur
+			e.type = 'change'
+			self:triggerEvents('change', false, e)
+
+			-- TODO this is also calling change ...
+			-- this will mess up 'e':
+			-- wait should this set focus or should it already have focus?
+			-- yeah it should call change on blur ... if it's changed
+			-- making 'change' only call if the value changed since focus/last-change would fix both ...
+			-- but also, enter shouldn't trigger focus.  click-to-select (or tab-to-select?) should...
+			self.root:setFocusWidget(self.root, e)
+		end
 	elseif ch then
 		self.value = self.value:sub(1, self.textFieldCursorLoc) .. string.char(ch) .. self.value:sub(self.textFieldCursorLoc+1)
 		self.textFieldCursorLoc = math.clamp(#self.value, 0, self.textFieldCursorLoc + 1)

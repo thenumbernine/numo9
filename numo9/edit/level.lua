@@ -95,6 +95,8 @@ local Orbit = require 'numo9.ui.orbit'
 
 local numo9_geometry = require 'numo9.geometry'
 local drawBox = numo9_geometry.drawBox
+local lineBoxDist = numo9_geometry.lineBoxDist
+local axisAlignedPlaneLineIntersectParam = numo9_geometry.axisAlignedPlaneLineIntersectParam
 local EditLevel = require 'numo9.ui':subclass()
 
 local numo9_rom = require 'numo9.rom'
@@ -196,7 +198,15 @@ function EditLevel:init(args)
 						self.codeBlob = app.blobs.code[1+index]
 					end
 				end
-				self:refreshCodeBlob()
+
+				if self.codeBlob then
+					target.tooltip = nil
+					target.bgDesel = nil
+				else
+					target.tooltip = "couldn't find code blob"
+					target.bgDesel = 2
+				end
+				self:readCodeBlob()
 			end,
 		},
 	}
@@ -270,15 +280,17 @@ function EditLevel:init(args)
 
 	local function mapViewMouse(mapView, e)
 		if not self.objectList then return end
+		local bestDistSq = math.huge
+		local bestObjIndex
 		if e.type == 'mousemove' then
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
 				local mousePos, mouseDir = getMouseRay()
-				if o.pos then
-					mousePos:madToComp(-1, readvec(o.pos))
-				end
+				-- inverse-transform mouse ray into object's local space
+				local sx, sy, sz = 1, 1, 1
 				if o.scale then
-					local sx, sy, sz = readvec(o.scale)
+					sx, sy, sz = readvec(o.scale)
+					-- TODO if scale is < epsilon then I need to make more edge cases further down the line...
 					local isx = (math.abs(sx) < epsilon and 1 or 1/sx)
 					local isy = (math.abs(sy) < epsilon and 1 or 1/sy)
 					local isz = (math.abs(sz) < epsilon and 1 or 1/sz)
@@ -286,18 +298,41 @@ function EditLevel:init(args)
 					mouseDir:set(mouseDir.x * isx, mouseDir.y * isy, mouseDir.z * isz)
 					-- renormalize?
 				end
+				local ox,oy,oz = 0,0,0
+				if o.pos then
+					ox,oy,oz = readvec(o.pos)
+					mousePos:madToComp(-1, ox,oy,oz)
+				end
+
 				if o.isTilemap and o.tileSize then
 					local tileSizeX, tileSizeY = readvec(o.tileSize)
 					-- tileSize is xy
 					if math.abs(mouseDir.z) > epsilon then
-						local d = -mousePos.z / mouseDir.z
-						if d >= 0 then
-							local x = mousePos.x + mouseDir.x * d
-							local y = mousePos.y + mouseDir.y * d
-							if x >= 0 and y >= 0
-							and x < tileSizeX and y < tileSizeY
+						-- TODO use axisAlignedPlaneLineIntersectParam
+						local param = -mousePos.z / mouseDir.z
+						if param >= 0 then
+							local tx = mousePos.x + mouseDir.x * param
+							local ty = mousePos.y + mouseDir.y * param
+							if tx >= 0 and tx < tileSizeX
+							and ty >= 0 and ty < tileSizeY
 							then
-								self.selectedIndex = objIndex-1
+								-- have an intersection with the box
+								-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
+								-- [[
+								local mx = tx * sx + ox
+								local my = ty * sy + oy
+								local mz = oz
+								--]]
+								--[[
+								local mx = (mousePos.x + mouseDir.x * param) * sx + ox
+								local my = (mousePos.y + mouseDir.y * param) * sy + oy
+								local mz = (mousePos.z + mouseDir.z * param) * sz + oz
+								--]]
+								local distSq = mousePos:distSqComp(mx, my, mz)
+								if distSq <= bestDistSq then
+									bestDistSq = distSq
+									bestObjIndex = objIndex
+								end
 							end
 						end
 					end
@@ -314,6 +349,24 @@ function EditLevel:init(args)
 						self.selectedIndex = objIndex-1
 					end
 					--]]
+				elseif o.size then
+					local box = box3d()
+					box.max:set(readvec(o.size))
+					local param, sideIndex = lineBoxDist(box, mousePos, mouseDir)
+					if param then
+						-- TODO 'bestParam' ?
+						local mx = (mousePos.x + mouseDir.x * param) * sx + ox
+						local my = (mousePos.y + mouseDir.y * param) * sy + oy
+						local mz = (mousePos.z + mouseDir.z * param) * sz + oz
+						local distSq = mousePos:distSqComp(mx, my, mz)
+						if distSq <= bestDistSq then
+							bestDistSq = distSq
+							bestObjIndex = objIndex
+						end
+					end
+				end
+				if bestObjIndex then
+					self.selectedIndex = bestObjIndex-1
 				end
 			end
 		end
@@ -351,10 +404,10 @@ function EditLevel:onCartLoad()
 
 	self.selectedIndex = 0
 
-	self:refreshCodeBlob()
+	self:readCodeBlob()
 end
 
-function EditLevel:refreshCodeBlob()
+function EditLevel:readCodeBlob()
 	if not self.codeBlob then
 		self.objectList = nil
 		self.levelLoadErr = nil
@@ -512,20 +565,53 @@ function EditLevel:refreshCodeBlob()
 							},
 						})
 						x, y = 0, y + 8
-						for j,k in ipairs(table.keys(o):sort()) do
+						local okeys = table.keys(o):sort()
+						for ki=1,#okeys do
 							propsList:addChild(UITextField{
 								owner = self,
 								pos = {x, y},
 								width = 80,
 								overflow = 'hidden',
-								value = tolua(k),
+								value = tolua(okeys[ki]),
+								events = {
+									change = function(target, e)
+										local success, result = pcall(fromlua, target.value)
+										if not success then
+											target.tooltip = result
+											target.bgDesel = 2
+											-- TODO tooltip red background
+										else
+											target.tooltip = nil
+											target.bgDesel = nil
+											o[okeys[ki]] = nil
+											okeys[ki] = result
+											o[okeys[ki]] = nil
+											self:writeCodeBlob()
+										end
+									end,
+								},
 							})
 							propsList:addChild(UITextField{
 								owner = self,
 								pos = {x+81, y},
 								width = 80,
 								overflow = 'hidden',
-								value = tolua(o[k]),
+								value = tolua(o[okeys[ki]]),
+								events = {
+									change = function(target, e)
+										local success, result = pcall(fromlua, target.value)
+										if not success then
+											target.tooltip = result
+											target.bgDesel = 2
+											-- TODO tooltip red background
+										else
+											target.tooltip = nil
+											target.bgDesel = nil
+											o[okeys[ki]] = result
+											self:writeCodeBlob()
+										end
+									end,
+								},
 							})
 							x, y = 0, y + 8
 						end
@@ -536,6 +622,21 @@ function EditLevel:refreshCodeBlob()
 			x, y = 0, y + 8
 		end
 	end
+end
+
+function EditLevel:writeCodeBlob()
+	if not self.codeBlob then return end
+	local data = assert(tolua((assert(self.levelData))))
+
+	data = [[
+-- codeUnarchivedFormat = plain-lua
+-- codeBlobFormat = plain-lua
+
+]]..data
+
+	local n = #data+1
+	self.codeBlob.vec:resize(n)
+	ffi.copy(self.codeBlob.vec.v, data, n)
 end
 
 local objColor = 12

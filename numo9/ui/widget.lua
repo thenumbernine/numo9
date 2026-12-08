@@ -44,6 +44,8 @@ function UIWidget:init(args)
 	self.zIndex = args.zIndex	-- just use pos.z ?
 	-- screen-space pos and size
 	self.ssbbox = box2d()
+	-- bounds of all children's [pos,pos+size]
+	self.contentBBox = box2d()
 
 	-- root has this to do just this
 	-- textarea has .scroll also, i don't think it's for this
@@ -209,12 +211,26 @@ function UIWidget:drawRecurse(root)
 
 	self:draw()
 
+	self.contentBBox:empty()
+	for i,ch in ipairs(self.children) do
+		self.contentBBox:stretchVec(ch.pos)
+		self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
+	end
+
+	-- [[
 	for i,ch in ipairs(self.children) do
 		self.childrenInOrder[i] = ch
 	end
 	for i=#self.children+1,#self.childrenInOrder do
 		self.childrenInOrder[i] = nil
 	end
+	--]]
+	--[[ is this not working?
+	self.childrenInOrder:cleari()
+	for i,ch in ipairs(self.children) do
+		self.childrenInOrder[i] = ch
+	end
+	--]]
 	self.childrenInOrder:sort(function(a,b)
 		if a.zIndex == b.zIndex then
 			return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
@@ -258,7 +274,7 @@ function UIWidget:update()
 	end
 end
 
-function UIWidget:triggerEvents(eventName, bubbleIn, ...)
+function UIWidget:triggerEvents(eventName, bubbleIn, e, ...)
 	local listenersForEvent = self.eventListeners[eventName]
 	if not listenersForEvent then return end
 
@@ -267,8 +283,8 @@ function UIWidget:triggerEvents(eventName, bubbleIn, ...)
 	if not listenersForBubblePhaseForEvent then return end
 
 	for _,l in ipairs(listenersForBubblePhaseForEvent) do
-		-- return-true to stop propagation
-		if l(self, ...) then return true end
+		l(self, e, ...)
+		if e.stopPropagationValue then return end
 	end
 end
 
