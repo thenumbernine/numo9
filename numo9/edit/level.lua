@@ -243,6 +243,7 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {0, 16},
 		size = {80, 240},
+		borderColorIndex = 12,
 		visibility = 'hidden',
 		overflow = 'hidden',
 		zIndex = 5,
@@ -264,8 +265,9 @@ function EditLevel:init(args)
 
 	self.propsList = UIWidget{
 		owner = self,
-		pos = {0, 16},
+		pos = {8, 24},
 		size = {160, 240},
+		borderColorIndex = 12,
 		visibility = 'hidden',
 		overflow = 'hidden',
 		-- TODO size to fit content ... on update, contentSize ... for now i'll put in this update
@@ -496,7 +498,8 @@ function EditLevel:refreshObjectList()
 		self.objectListPopup.children[i]:remove()
 	end
 	self.objectListPopup.scrollOffset:set(0,0)
-	local x, y = 0, 0
+	local x0 = 1
+	local x, y = x0, 1
 	self.objectListPopup:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
@@ -572,7 +575,7 @@ function EditLevel:refreshObjectList()
 			end,
 		},
 	})
-	x, y = 0, y + 8
+	x, y = x0, y + 8
 	if self.objectList then
 		for i,o in ipairs(self.objectList) do
 			local button = UIButton{
@@ -593,7 +596,7 @@ function EditLevel:refreshObjectList()
 				},
 			}
 			self.objectListPopup:addChild(button)
-			x, y = 0, y + 8
+			x, y = x0, y + 8
 		end
 	end
 end
@@ -605,7 +608,8 @@ function EditLevel:openPropsList()
 		propsList.children[i]:remove()
 	end
 	propsList.scrollOffset:set(0,0)
-	local x, y = 0, 0
+	local x0 = 1
+	local x, y = x0, 1
 	propsList:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
@@ -635,6 +639,8 @@ function EditLevel:openPropsList()
 					if not okeys:findi(i) then
 						okeys:insert(i)
 						-- TODO just add the one ui row
+						-- until then, we need to store at least something in the value:
+						o[i] = true
 						self:openPropsList()
 						return
 					end
@@ -657,13 +663,13 @@ function EditLevel:openPropsList()
 		},
 	})
 
-	x, y = 0, y + 8
+	x, y = x0, y + 8
 
 	for ki=1,#okeys do
 		local kvdiv = UIWidget{
 			owner = self,
 			pos = {x, y},
-			width = 160,
+			size = {160, 8},
 			events = {
 				focus = function()
 					-- TODO change background color when selected?
@@ -676,6 +682,7 @@ function EditLevel:openPropsList()
 			},
 		}
 		propsList:addChild(kvdiv)
+
 		x = x + 6
 		kvdiv:addChild(UITextField{
 			owner = self,
@@ -687,22 +694,27 @@ function EditLevel:openPropsList()
 				change = function(target, e)
 					local success, result = pcall(fromlua, target.value)
 					if not success then
-						target.tooltip = result
 						target.bgDesel = 2
 						-- TODO tooltip red background
+						target.tooltip = result
+					elseif not result then
+						target.bgDesel = 2
+						-- TODO tooltip red background
+						target.tooltip = 'evaluated to nil'
 					else
 						target.tooltip = nil
 						target.bgDesel = nil
+						local oldvalue = o[okeys[ki]]
 						o[okeys[ki]] = nil
 						okeys[ki] = result
-						o[okeys[ki]] = nil
+						o[okeys[ki]] = oldvalue
 						self:writeCodeBlob()
 					end
 				end,
 			},
 		})
-		x=x + 80 + 1
-		propsList:addChild(UITextField{
+		x = x + 80 + 1
+		kvdiv:addChild(UITextField{
 			owner = self,
 			pos = {x, 0},
 			width = 512,
@@ -724,7 +736,7 @@ function EditLevel:openPropsList()
 				end,
 			},
 		})
-		x, y = 0, y + 8
+		x, y = x0, y + 8
 	end
 end
 
@@ -740,7 +752,7 @@ function EditLevel:writeCodeBlob()
 			data = data .. k..' = '..tostring(metainfo[k])..'\n'
 		end
 		data = data .. '\n'
-		data = data .. assert(tolua((assert(self.objectList, "couldn't find objectList"))))..'\n'
+		data = data .. 'return '..assert(tolua((assert(self.objectList, "couldn't find objectList"))))..'\n'
 
 		local n = #data+1
 		self.codeBlob.vec:resize(n)
