@@ -217,6 +217,10 @@ local AppBlobs = {}
 
 function AppBlobs:initBlobs()
 --DEBUG:print('AppBlobs:initBlobs...')
+
+	-- init empty here until it gets set in App:runCart
+	self.codeBlobForFilename = {}
+
 	self.blobs = BlobSet()
 
 	-- create initial blobs for 1st time

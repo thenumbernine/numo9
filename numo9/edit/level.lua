@@ -84,6 +84,7 @@ blob:
 
 --]]
 local ffi = require 'ffi'
+local assert = require 'ext.assert'
 local table = require 'ext.table'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
@@ -308,7 +309,8 @@ function EditLevel:init(args)
 		if e.type == 'mousemove' then
 			-- world space mouse pos and dir
 			--local mousePos, mouseDir = getMouseRay() -- I don't trust this
-			local mousePos, mouseDir = self.mousePos, self.mouseDir
+			local mousePos = self.mousePos
+			local mouseDir = self.mouseDir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
 --print('obj', objIndex)
@@ -476,12 +478,20 @@ function EditLevel:readCodeBlob()
 		self.levelLoadErr = nil
 	else
 		xpcall(function()
-			self.objectList = assert(load(self.codeBlob:toBinStr()))()
+			self.objectList = assert.type(
+				assert(load(self.codeBlob:toBinStr()))(),
+				'table'
+			)
 		end, function(err)
 			self.levelLoadErr = err..'\n'..debug.traceback()
+io.stderr:write(self.levelLoadErr, '\n')
 		end)
 	end
 
+	self:refreshObjectList()
+end
+
+function EditLevel:refreshObjectList()
 	for i=#self.objectListPopup.children,1,-1 do
 		self.objectListPopup.children[i]:remove()
 	end
@@ -504,7 +514,11 @@ function EditLevel:readCodeBlob()
 		text = '+',
 		events = {
 			click = function()
-				-- TODO
+				if not self.objectList then return end
+				table.insert(self.objectList, {})
+				-- TODO just add new ui components for this object
+				self:refreshObjectList()
+				-- TODO scroll to make sure this is in view (and correct cart loader page on this behaivor as well)
 			end,
 		},
 	})
@@ -515,7 +529,12 @@ function EditLevel:readCodeBlob()
 		text = '-',
 		events = {
 			click = function()
-				-- TODO
+				if not self.objectList then return end
+				if not self.selectedIndex then return end
+				table.remove(self.objectList, self.selectedIndex)
+				self:refreshObjectList()
+				-- TODO refresh only what ui changed
+				-- TODO scroll to fit content
 			end,
 		},
 	})
@@ -526,12 +545,13 @@ function EditLevel:readCodeBlob()
 		text = upchar,
 		events = {
 			click = function()
-				if not self.objectList then
-					self.selectedIndex = 1
-				else
-					self.selectedIndex = self.selectedIndex - 1
-					self.selectedIndex = ((self.selectedIndex-1) % #self.objectList)+1
-				end
+				if not self.objectList then return end
+				if not self.selectedIndex or self.selectedIndex == 1 then return end
+				if not self.objectList[self.selectedIndex] then return end
+				local o = table.remove(self.objectList, self.selectedIndex)
+				table.insert(self.objectList, self.selectedIndex-1, o)
+				self:refreshObjectList()
+				-- TODO refresh only what ui changed
 			end,
 		},
 	})
@@ -542,12 +562,13 @@ function EditLevel:readCodeBlob()
 		text = downchar,
 		events = {
 			click = function()
-				if not self.objectList then
-					self.selectedIndex = 1
-				else
-					self.selectedIndex = self.selectedIndex + 1
-					self.selectedIndex = ((self.selectedIndex-1) % #self.objectList)+1
-				end
+				if not self.objectList then return end
+				if not self.selectedIndex or self.selectedIndex >= #self.objectList then return end
+				if not self.objectList[self.selectedIndex] then return end
+				local o = table.remove(self.objectList, self.selectedIndex)
+				table.insert(self.objectList, self.selectedIndex+1, o)
+				self:refreshObjectList()
+				-- TODO refresh only what ui changed
 			end,
 		},
 	})
@@ -557,7 +578,7 @@ function EditLevel:readCodeBlob()
 			local button = UIButton{
 				owner = self,
 				pos = {x, y},
-				text = '#'..i,
+				text = '#'..i..' = '..tolua(o),
 				isset = function()
 					return i == self.selectedIndex
 				end,
@@ -596,13 +617,28 @@ function EditLevel:openPropsList()
 		},
 	})
 	x = x + 7
+
+	self.selectedKeyIndex = nil
+
+	local o = self.objectList[self.selectedIndex]
+	if not o then return end
+	local okeys = table.keys(o):sort()
+
 	propsList:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
 		text = '+',
 		events = {
 			click = function()
-				-- TODO
+				-- find unique key
+				for i=1,math.huge do
+					if not okeys:findi(i) then
+						okeys:insert(i)
+						-- TODO just add the one ui row
+						self:openPropsList()
+						return
+					end
+				end
 			end,
 		},
 	})
@@ -613,43 +649,39 @@ function EditLevel:openPropsList()
 		text = '-',
 		events = {
 			click = function()
-				-- TODO
+				if not self.selectedKeyIndex then return end
+				o[okeys[self.selectedKeyIndex]] = nil
+				-- TODO just delete the one
+				self:openPropsList()
 			end,
 		},
 	})
-	x = x + 7
-	propsList:addChild(UIButton{
-		owner = self,
-		pos = {x, y},
-		text = upchar,
-		events = {
-			click = function()
-				-- TODO
-			end,
-		},
-	})
-	x = x + 7
-	propsList:addChild(UIButton{
-		owner = self,
-		pos = {x, y},
-		text = downchar,
-		events = {
-			click = function()
-				-- TODO
-			end,
-		},
-	})
-	x, y = 0, y + 8
-	local o = self.objectList[self.selectedIndex]
-	if not o then return end
 
-	local okeys = table.keys(o):sort()
+	x, y = 0, y + 8
+
 	for ki=1,#okeys do
-		propsList:addChild(UITextField{
+		local kvdiv = UIWidget{
 			owner = self,
 			pos = {x, y},
+			width = 160,
+			events = {
+				focus = function()
+					-- TODO change background color when selected?
+					self.selectedKeyIndex = ki
+					self.bgColorIndex = 2
+				end,
+				blur = function()
+					self.bgColorIndex = nil -- default
+				end,
+			},
+		}
+		propsList:addChild(kvdiv)
+		x = x + 6
+		kvdiv:addChild(UITextField{
+			owner = self,
+			pos = {x, 0},
 			width = 80,
-			overflow = 'hidden',
+			overflow = 'hidden',	-- TODO  all text fields hide their overflow?
 			value = tolua(okeys[ki]),
 			events = {
 				change = function(target, e)
@@ -669,9 +701,10 @@ function EditLevel:openPropsList()
 				end,
 			},
 		})
+		x=x + 80 + 1
 		propsList:addChild(UITextField{
 			owner = self,
-			pos = {x+81, y},
+			pos = {x, 0},
 			width = 512,
 			overflow = 'hidden',
 			value = tolua(o[okeys[ki]]),
@@ -697,14 +730,17 @@ end
 
 function EditLevel:writeCodeBlob()
 	if not self.codeBlob then return end
+	local metainfo = blob:getMetaInfo()
+	metainfo.codeUnarchivedFormat = 'plain-text'
+	metainfo.codeBlobFormat = 'plain-text'
+
 	xpcall(function()
-		local data = assert(tolua((assert(self.objectList, "couldn't find objectList"))))
-
-		data = [[
--- codeUnarchivedFormat = plain-lua
--- codeBlobFormat = plain-lua
-
-]]..data
+		local data = ''
+		for _,k in ipairs(table.keys(metainfo):sort()) do
+			data = data .. k..' = '..tostring(metainfo[k])..'\n'
+		end
+		data = data .. '\n'
+		data = data .. assert(tolua((assert(self.objectList, "couldn't find objectList"))))..'\n'
 
 		local n = #data+1
 		self.codeBlob.vec:resize(n)
@@ -727,7 +763,9 @@ function EditLevel:update()
 
 	local mouseULX = tonumber(app.ram.mousePos.x)
 	local mouseULY = tonumber(app.ram.mousePos.y)
+
 	app:matMenuReset()
+
 	local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
 	local mousePos = self.orbit.pos:clone()
 	local mouseCoeff = vec2d(
@@ -758,11 +796,8 @@ function EditLevel:update()
 
 	if not self.codeBlob then
 		app:drawMenuText("specify a code blob: number or require path", 4, 128)
-	elseif type(self.objectList) ~= 'table' then
-		app:drawMenuText("got level data of type "..type(self.objectList), 4, 128)
-		if self.levelLoadErr then
-			app:drawMenuText(self.levelLoadErr, 0, 16)
-		end
+	elseif not self.objectList then
+		app:drawMenuText("didn't get a valid table back from requiring the level file", 4, 128)
 	else
 		self.orbit:beginDraw()
 
@@ -908,11 +943,10 @@ function EditLevel:update()
 		app:drawMenuText(tostring(self.mousePos), 0, 24)
 		app:drawMenuText(tostring(self.mouseDir), 0, 32)
 		app:drawMenuText(tostring(self.mouseCoeff), 0, 40)
-
 	end
 
 	if not self:newUI_update()
-	and type(self.objectList) == 'table'
+	and self.objectList
 	then
 		self.orbit:handleKeys(self)
 	end
