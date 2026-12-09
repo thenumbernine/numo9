@@ -191,66 +191,69 @@ function UIWidget:drawRecurse(root)
 	end
 
 	local cx, cy, cw, ch = app:getClipRect()
-	if self.overflow == 'hidden' then
-		--[[ set clip rect
-		owner:guiSetClipRect(0, 0, self.size.x, self.size.y)
-		--]]
-		-- [[ reduce
-		local oldx1, oldy1, oldw, oldh = app:getClipRect()
-		local oldx2 = oldx1 + oldw
-		local oldy2 = oldy1 + oldh
 
-		local sx1, sy1 = app:transform(0, 0)
-		local sx2, sy2 = app:transform(self.size.x, self.size.y)
-		-- flip y
-		sy1, sy2 =
-			app.ram.screenHeight - 1 - sy2,
-			app.ram.screenHeight - 1 - sy1
+	do --if not self.clipped then
+		if self.overflow == 'hidden' then
+			--[[ set clip rect
+			owner:guiSetClipRect(0, 0, self.size.x, self.size.y)
+			--]]
+			-- [[ reduce
+			local oldx1, oldy1, oldw, oldh = app:getClipRect()
+			local oldx2 = oldx1 + oldw
+			local oldy2 = oldy1 + oldh
 
-		sx1 = math.max(sx1, oldx1)
-		sy1 = math.max(sy1, oldy1)
-		sx2 = math.min(sx2, oldx2)
-		sy2 = math.min(sy2, oldy2)
+			local sx1, sy1 = app:transform(0, 0)
+			local sx2, sy2 = app:transform(self.size.x, self.size.y)
+			-- flip y
+			sy1, sy2 =
+				app.ram.screenHeight - 1 - sy2,
+				app.ram.screenHeight - 1 - sy1
 
-		app:setClipRect(sx1, sy1, sx2 - sx1, sy2 - sy1)
-		--]]
-	end
+			sx1 = math.max(sx1, oldx1)
+			sy1 = math.max(sy1, oldy1)
+			sx2 = math.min(sx2, oldx2)
+			sy2 = math.min(sy2, oldy2)
 
-	app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
-	app:matscale(self.scale.x, self.scale.y)
-
-	self:draw()
-
-	self.contentBBox:empty()
-	for i,ch in ipairs(self.children) do
-		self.contentBBox:stretchVec(ch.pos)
-		self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
-	end
-
-	-- [[
-	for i,ch in ipairs(self.children) do
-		self.childrenInOrder[i] = ch
-	end
-	for i=#self.children+1,#self.childrenInOrder do
-		self.childrenInOrder[i] = nil
-	end
-	--]]
-	--[[ is this not working?
-	self.childrenInOrder:cleari()
-	for i,ch in ipairs(self.children) do
-		self.childrenInOrder[i] = ch
-	end
-	--]]
-	self.childrenInOrder:sort(function(a,b)
-		if a.zIndex == b.zIndex then
-			return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
+			app:setClipRect(sx1, sy1, sx2 - sx1, sy2 - sy1)
+			--]]
 		end
-		return a.zIndex < b.zIndex
-	end)
 
-	-- TODO how to get widgets with higher zIndex to draw over other widgets
-	for i,ch in ipairs(self.childrenInOrder) do
-		ch:drawRecurse(root)
+		app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
+		app:matscale(self.scale.x, self.scale.y)
+
+		self:draw()
+
+		self.contentBBox:empty()
+		for i,ch in ipairs(self.children) do
+			self.contentBBox:stretchVec(ch.pos)
+			self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
+		end
+
+		-- [[
+		for i,ch in ipairs(self.children) do
+			self.childrenInOrder[i] = ch
+		end
+		for i=#self.children+1,#self.childrenInOrder do
+			self.childrenInOrder[i] = nil
+		end
+		--]]
+		--[[ is this not working?
+		self.childrenInOrder:cleari()
+		for i,ch in ipairs(self.children) do
+			self.childrenInOrder[i] = ch
+		end
+		--]]
+		self.childrenInOrder:sort(function(a,b)
+			if a.zIndex == b.zIndex then
+				return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
+			end
+			return a.zIndex < b.zIndex
+		end)
+
+		-- TODO how to get widgets with higher zIndex to draw over other widgets
+		for i,ch in ipairs(self.childrenInOrder) do
+			ch:drawRecurse(root)
+		end
 	end
 
 	app.ram.modelMat:copy(self.modelMatPush)
