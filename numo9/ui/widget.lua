@@ -1,5 +1,6 @@
 -- slowly turning the GUI into a proper scenegraph...
 local class = require 'ext.class'
+local math = require 'ext.math'
 local assert = require 'ext.assert'
 local table = require 'ext.table'
 local vec2d = require 'vec-ffi.vec2d'
@@ -55,6 +56,13 @@ function UIWidget:init(args)
 	self.scrollOffset = vec2d()
 	-- and this is just becauase
 	self.scale = vec2d(1,1)
+
+	-- 'true' means click-and-drag inside to move
+	self.movable = args.movable
+	-- 'true' means click-and-drag on border to resize it ... and default border?
+	self.resizable = args.resizable
+	-- 'true' means wheel scrolls content
+	self.scrollableWithWheel = args.scrollableWithWheel
 
 	self.children = table()
 	self.childrenInOrder = table()
@@ -332,11 +340,67 @@ function UIWidget:onMouseOut(...)
 	self:triggerEvents('mouseout', false, ...)
 end
 
-function UIWidget:onMouseDown_bubbleIn(...)
+function UIWidget:onMouseDown_bubbleIn(e, ...)
 	if self.isMouseOver then
 		self.mouseDownOnThis = true
 	end
-	self:triggerEvents('mousedown', true, ...)
+
+	local ram = self.owner.app.ram
+	local x = ram.mousePos.x
+	local y = ram.mousePos.y
+
+	if x == math.floor(self.ssbbox.min.x)
+	and y == math.floor(self.ssbbox.min.y)
+	and self.resizable
+	then
+		self.isResizing = 'lu'
+		e:stopPropagation()	-- or prevent default?
+	elseif x == math.floor(self.ssbbox.max.x)
+	and y == math.floor(self.ssbbox.min.y)
+	and self.resizable
+	then
+		self.isResizing = 'ru'
+		e:stopPropagation()	-- or prevent default?
+	elseif x == math.floor(self.ssbbox.min.x)
+	and y == math.floor(self.ssbbox.max.y)
+	and self.resizable
+	then
+		self.isResizing = 'ld'
+		e:stopPropagation()	-- or prevent default?
+	elseif x == math.floor(self.ssbbox.max.x)
+	and y == math.floor(self.ssbbox.max.y)
+	and self.resizable
+	then
+		self.isResizing = 'rd'
+		e:stopPropagation()	-- or prevent default?
+
+	elseif x == math.floor(self.ssbbox.min.x)
+	and self.resizable
+	then
+		self.isResizing = 'l'
+		e:stopPropagation()	-- or prevent default?
+	elseif x == math.floor(self.ssbbox.max.x)
+	and self.resizable
+	then
+		self.isResizing = 'r'
+		e:stopPropagation()	-- or prevent default?
+	elseif y == math.floor(self.ssbbox.min.y)
+	and self.resizable
+	then
+		self.isResizing = 'u'
+		e:stopPropagation()	-- or prevent default?
+	elseif y == math.floor(self.ssbbox.max.y)
+	and self.resizable
+	then
+		self.isResizing = 'd'
+		e:stopPropagation()	-- or prevent default?
+
+	elseif self.movable then
+		self.isMoving = true
+		e:stopPropagation()	-- or prevent default?
+	end
+
+	self:triggerEvents('mousedown', true, e, ...)
 end
 
 function UIWidget:onMouseDown(...)
@@ -348,6 +412,8 @@ function UIWidget:onMouseUp_bubbleIn(...)
 end
 
 function UIWidget:onMouseUp(...)
+	self.isResizing = nil
+	self.isMoving = nil
 	self:triggerEvents('mouseup', false, ...)
 	-- TODO what if propagation gets stopped?
 	-- I should clear the ancestry every time widgetUnderMouse changes...
@@ -363,14 +429,44 @@ function UIWidget:onClick(...)
 end
 
 function UIWidget:onMouseMove_bubbleIn(...)
+	if self.isResizing then
+		local ram = self.owner.app.ram
+		local dx = ram.mousePos.x - ram.lastMousePos.x
+		local dy = ram.mousePos.y - ram.lastMousePos.y
+		local newSizeX = math.max(1, self.size.x + dx)
+		local newSizeY = math.max(1, self.size.y + dy)
+		local deltaSizeX = newSizeX - self.size.x
+		local deltaSizeY = newSizeY - self.size.y
+		if self.isResizing:find'l' then
+			self.pos.x = self.pos.x - deltaSizeX
+		end
+		if self.isResizing:find'u' then
+			self.pos.y = self.pos.y - deltaSizeY
+		end
+	elseif self.isMoving then
+		local ram = self.owner.app.ram
+		local dx = ram.mousePos.x - ram.lastMousePos.x
+		local dy = ram.mousePos.y - ram.lastMousePos.y
+		self.pos.x = self.pos.x + dx
+		self.pos.y = self.pos.y + dy
+	end
 	self:triggerEvents('mousemove', true, ...)
 end
 function UIWidget:onMouseMove(...)
 	self:triggerEvents('mousemove', false, ...)
 end
 
-function UIWidget:onWheel_bubbleIn(...)
-	self:triggerEvents('wheel', true, ...)
+function UIWidget:onWheel_bubbleIn(e, ...)
+	if self.scrollableWithWheel then
+		-- TODO generic 'scrollable', and bound to max of size & contentSize
+		e:stopPropagation()
+		self.scrollOffset.x = self.scrollOffset.x - 8 * e.sdl.wheel.x
+		self.scrollOffset.y = self.scrollOffset.y - 8 * e.sdl.wheel.y
+		self.scrollOffset.x = math.clamp(self.scrollOffset.x, 0, self.contentBBox.max.x)
+		self.scrollOffset.y = math.clamp(self.scrollOffset.y, 0, self.contentBBox.max.y)
+	end
+
+	self:triggerEvents('wheel', true, e, ...)
 end
 function UIWidget:onWheel(...)
 	self:triggerEvents('wheel', false, ...)

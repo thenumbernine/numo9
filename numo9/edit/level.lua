@@ -244,6 +244,9 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {0, 16},
 		size = {80, 240},
+		movable = true,
+		resizable = true,
+		scrollableWithWheel = true,
 		borderColorIndex = 12,
 		visibility = 'hidden',
 		overflow = 'hidden',
@@ -254,12 +257,6 @@ function EditLevel:init(args)
 			mousedown = function(target, e) e:stopPropagation() end,
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
-			wheel = function(target, e)
-				-- TODO generic 'scrollable', and bound to max of size & contentSize
-				e:stopPropagation()
-				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
-				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
-			end,
 		},
 	}
 	self:addChild(self.objectListPopup)
@@ -268,6 +265,9 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {8, 24},
 		size = {160, 240},
+		movable = true,
+		resizable = true,
+		scrollableWithWheel = true,
 		borderColorIndex = 12,
 		visibility = 'hidden',
 		overflow = 'hidden',
@@ -279,11 +279,6 @@ function EditLevel:init(args)
 			mousedown = function(target, e) e:stopPropagation() end,
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
-			wheel = function(target, e)
-				e:stopPropagation()
-				target.scrollOffset.x = target.scrollOffset.x - 8 * e.sdl.wheel.x
-				target.scrollOffset.y = target.scrollOffset.y - 8 * e.sdl.wheel.y
-			end,
 		},
 	}
 	self:addChild(self.propsList)
