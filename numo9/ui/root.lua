@@ -64,10 +64,11 @@ ch.childIndexInParent = i
 	-- ui draw:
 	app:setClipRect(0, 0, clipMax, clipMax)
 
+	self.clipped = self:calcScreenSpaceBBox()
+
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
-	self.clipped = self:calcScreenSpaceBBox()
 if self.clipped then
 	print('!!! WARNING !!! HOW DID ROOT GET CLIPPED?')
 end

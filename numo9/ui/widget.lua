@@ -148,8 +148,8 @@ function UIWidget:calcScreenSpaceBBox()
 	local app = owner.app
 
 	-- store screen-space pixel positions based on current matrix transforms
-	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(0, 0, 0, 1)
-	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.size.x, self.size.y, 0, 1)
+	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(self.pos.x, self.pos.y, self.zIndex, 1)
+	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.pos.x + self.size.x, self.pos.y + self.size.y, self.zIndex, 1)
 
 	if self.parent
 	and self.parent.overflow == 'hidden'
@@ -179,10 +179,10 @@ function UIWidget:drawRecurse(root)
 	local owner = self.owner
 	local app = owner.app
 
+	self.clipped = self:calcScreenSpaceBBox()
+
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
-
-	self.clipped = self:calcScreenSpaceBBox()
 
 	if not self.clipped then
 		-- track widgets in drawn order
