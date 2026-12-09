@@ -204,32 +204,30 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		-- mouseenter and mouseleave do not bubble
 		if newWidgetUnderMouse ~= self.widgetUnderMouse then
 			if self.widgetUnderMouse then
-				event.type = 'mouseout'
-
 				-- i'm doing this separately so that stopPropagation doesn't stop it...
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOut_bubbleIn_clearMouseOver')
 
+				event.type = 'mouseout'
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOut_bubbleIn', 'onMouseOut', event)
 
 				-- put this in onMouseLeave?
 				self.widgetUnderMouse.isHovered = nil
-				self.widgetUnderMouse:onMouseLeave{
-					sdl = sdlEvent,
-				}
+
+				-- when to reuse and when not to...
+				event.type = 'mouseleave'
+				self.widgetUnderMouse:onMouseLeave(event)
 			end
 			self.widgetUnderMouse = newWidgetUnderMouse
 			if self.widgetUnderMouse then
-				event.type = 'mouseover'
-
 				-- i'm doing this separately so that stopPropagation doesn't stop it...
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOver_bubbleIn_setMouseOver')
 
+				event.type = 'mouseover'
 				self:bubbleCallback(self.widgetUnderMouse, 'onMouseOver_bubbleIn', 'onMouseOver', event)
 
 				self.widgetUnderMouse.isHovered = true
-				self.widgetUnderMouse:onMouseEnter{
-					sdl = sdlEvent,
-				}
+				event.type = 'mouseenter'
+				self.widgetUnderMouse:onMouseEnter(event)
 
 				-- extra movement into the new event
 				event.type = 'mousemove'

@@ -116,6 +116,7 @@ local downchar = string.char(175)
 
 
 local function readvec(v)
+	if type(v) ~= 'table' then return 0,0,0 end
 	return
 		v.x or v[1] or 0,
 		v.y or v[2] or 0,
@@ -742,7 +743,7 @@ end
 
 function EditLevel:writeCodeBlob()
 	if not self.codeBlob then return end
-	local metainfo = blob:getMetaInfo()
+	local metainfo = self.codeBlob:getMetaInfo()
 	metainfo.codeUnarchivedFormat = 'plain-text'
 	metainfo.codeBlobFormat = 'plain-text'
 

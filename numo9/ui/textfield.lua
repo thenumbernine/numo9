@@ -12,6 +12,7 @@ local getAsciiForKeyCode = numo9_keys.getAsciiForKeyCode
 local keyCodeForName = numo9_keys.keyCodeForName
 
 local UIWidget = require 'numo9.ui.widget'
+local UIEvent = require 'numo9.ui.event'
 
 
 local UITextField = UIWidget:subclass()
@@ -64,23 +65,32 @@ function UITextField:onKeyDown(e)
 			.. self.value:sub(math.max(0, self.textFieldCursorLoc+1))
 		self.textFieldCursorLoc = math.max(0, self.textFieldCursorLoc - 1)
 
-		self:triggerEvents('input', false, e)
+		self:triggerEvents('input', false, UIEvent{
+			sdl = e.sdl,
+		})
+
+		-- i should stop reusing events
+		-- but also, how to 1) allow parents keydown events to trigger
+		-- while 2) tell a parent that this keydown was handled
+		-- Google tells me javascript DOM has no way for a parent to tell if an input child has handled a key press -> character event
+		-- ... besides monitoring the child's input value ...
+		e.wasHandled = true
 	elseif keycode == keyCodeForName['return'] then
-		-- TODO only call this if the value has changed since we got focus ...
-		if e.type == 'keydown' then
+		-- change is on 'commit', i.e. key 'enter' or blur
+		self:triggerEvents('change', false, UIEvent{
+			sdl = e.sdl,
+		})
 
-			-- change is on 'commit', i.e. key 'enter' or blur
-			e.type = 'change'
-			self:triggerEvents('change', false, e)
-
-			-- TODO this is also calling change ...
-			-- this will mess up 'e':
-			-- wait should this set focus or should it already have focus?
-			-- yeah it should call change on blur ... if it's changed
-			-- making 'change' only call if the value changed since focus/last-change would fix both ...
-			-- but also, enter shouldn't trigger focus.  click-to-select (or tab-to-select?) should...
-			self.root:setFocusWidget(self.root, e)
-		end
+		-- TODO this is also calling change ...
+		-- this will mess up 'e':
+		-- wait should this set focus or should it already have focus?
+		-- yeah it should call change on blur ... if it's changed
+		-- making 'change' only call if the value changed since focus/last-change would fix both ...
+		-- but also, enter shouldn't trigger focus.  click-to-select (or tab-to-select?) should...
+		self.root:setFocusWidget(self.root, UIEvent{
+			type = 'focus',
+			sdl = e.sdl,	-- necessary?
+		})
 	elseif keycode == keyCodeForName.left then
 		self.textFieldCursorLoc = math.clamp(self.textFieldCursorLoc - 1, 0, #self.value)
 	elseif keycode == keyCodeForName.right then
@@ -91,7 +101,9 @@ function UITextField:onKeyDown(e)
 			.. self.value:sub(self.textFieldCursorLoc+1)
 		self.textFieldCursorLoc = math.clamp(self.textFieldCursorLoc + 1, 0, #self.value)
 
-		self:triggerEvents('input', false, e)
+		self:triggerEvents('input', false, UIEvent{
+			sdl = e.sdl,
+		})
 	end
 end
 
@@ -106,7 +118,9 @@ end
 
 function UITextField:onBlur(e)
 	UITextField.super.onBlur(self, e)
-	self:triggerEvents('change', false, e)
+	self:triggerEvents('change', false, UIEvent{
+		sdl = e.sdl,
+	})
 end
 
 function UITextField:draw(...)

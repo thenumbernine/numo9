@@ -6,13 +6,15 @@ local vec2d = require 'vec-ffi.vec2d'
 local box2d = require 'vec-ffi.box2d'
 local sdl = require 'sdl'
 
-
 local numo9_rom = require 'numo9.rom'
 local matArrType = numo9_rom.matArrType
 local clipMax = numo9_rom.clipMax
 
+local UIEvent = require 'numo9.ui.event'
+
 
 local UIWidget = class()
+
 
 UIWidget.zIndex = 0
 UIWidget.visibility = 'visible'
@@ -282,6 +284,8 @@ function UIWidget:triggerEvents(eventName, bubbleIn, e, ...)
 	local listenersForBubblePhaseForEvent = listenersForEvent[bubbleIn]
 	if not listenersForBubblePhaseForEvent then return end
 
+	e = e or UIEvent()
+	e.type = eventName
 	for _,l in ipairs(listenersForBubblePhaseForEvent) do
 		l(self, e, ...)
 		if e.stopPropagationValue then return end
