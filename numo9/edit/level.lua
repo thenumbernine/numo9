@@ -513,7 +513,10 @@ function EditLevel:init(args)
 		local sdlkey = e.sdl.key.key
 		if self.objectEditMode then
 			if sdlkey == sdl.SDLK_G
+			--[[ TODO this interferes with the wasd flying controls
+			-- how to reconcile the two...
 			or sdlkey == sdl.SDLK_S
+			--]]
 			or sdlkey == sdl.SDLK_R
 			then
 				resetPosOrigs()
@@ -569,12 +572,14 @@ function EditLevel:init(args)
 				setObjectEditPos()
 				calcCOM()
 				self.totalTranslation:set(0,0,0)
+			--[[
 			elseif sdlkey == sdl.SDLK_S then
 				self.objectEditMode = 'scale'
 				self.objectEditModeText = ''
 				setObjectEditPos()
 				calcCOM()
 				self.totalScreenTranslate:set(0,0)
+			--]]
 			elseif sdlkey == sdl.SDLK_R then
 				self.objectEditMode = 'rotate'
 				self.objectEditModeText = ''
