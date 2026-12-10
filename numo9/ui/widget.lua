@@ -445,10 +445,10 @@ function UIWidget:onWheel_bubbleIn(e, ...)
 	if self.scrollableWithWheel then
 		-- TODO generic 'scrollable', and bound to max of size & contentSize
 		e:stopPropagation()
-		self.scrollOffset.x = self.scrollOffset.x - 8 * e.sdl.wheel.x
+		self.scrollOffset.x = self.scrollOffset.x + 8 * e.sdl.wheel.x
 		self.scrollOffset.y = self.scrollOffset.y - 8 * e.sdl.wheel.y
-		self.scrollOffset.x = math.clamp(self.scrollOffset.x, 0, self.contentBBox.max.x)
-		self.scrollOffset.y = math.clamp(self.scrollOffset.y, 0, self.contentBBox.max.y)
+		self.scrollOffset.x = math.clamp(self.scrollOffset.x, 0, self.contentBBox.max.x) -- - (self.ssbbox.max.x - self.ssbbox.min.x))
+		self.scrollOffset.y = math.clamp(self.scrollOffset.y, 0, self.contentBBox.max.y) -- - (self.ssbbox.max.y - self.ssbbox.min.y))
 	end
 
 	self:triggerEvents('wheel', true, e, ...)

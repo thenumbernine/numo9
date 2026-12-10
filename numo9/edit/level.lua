@@ -991,7 +991,7 @@ function EditLevel:update()
 	local ram = app.ram
 	local gameEnv = app.gameEnv
 
-	local lastMouseULX = tonumber(app.ram.lastMousePos.y)
+	local lastMouseULX = tonumber(app.ram.lastMousePos.x)
 	local lastMouseULY = tonumber(app.ram.lastMousePos.y)
 	local mouseULX = tonumber(app.ram.mousePos.x)
 	local mouseULY = tonumber(app.ram.mousePos.y)
@@ -1270,6 +1270,26 @@ function EditLevel:update()
 
 		self.orbit:endDraw()
 		app:drawMenuText(#self.objectList.." objects", 4, 16)
+
+		local x, y = 180, 16
+		if self.objectEditMode == 'translate' then
+			local dx, dy, dz = self.totalTranslation:map(math.round):unpack()
+			local usedx, usedy, usedz = self.axisFlags.x, self.axisFlags.y, self.axisFlags.z
+			if next(self.axisFlags) == nil then usedx, usedy, usedz = true, true, true end
+			if not usedx then dx = 0 end
+			if not usedy then dy = 0 end
+			if not usedz then dz = 0 end
+			if not self.editTexCoords then
+				app:drawMenuText('xlate='..dx..', '..dy..', '..dz, x, y)
+			else
+				app:drawMenuText('xlate='..math.round(dx / 256)..', '..math.round(dy / 256), x, y)
+			end
+		elseif self.objectEditMode == 'scale' then
+			app:drawMenuText('scale='..self.totalScale, x, y)
+		elseif self.objectEditMode == 'rotate' then
+			app:drawMenuText('rot='..self.screenRotateAngle.w..' @ '..vec3d(trunc3(self.screenRotateAngle:unpack())), x, y)
+		end
+		y = y + 8
 	end
 
 
