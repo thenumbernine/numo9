@@ -89,7 +89,6 @@ local table = require 'ext.table'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
 local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default to _G...
-local vec2d = require 'vec-ffi.vec2d'
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
 local sdl = require 'sdl'
@@ -122,6 +121,15 @@ local function readvec(v)
 		v.y or v[2] or 0,
 		v.z or v[3] or 0
 end
+
+-- reducing allocations
+local vec3zero = vec3d(0,0,0)
+local mousePos = vec3d()
+local fwd = vec3d()
+local mouseDir = vec3d()
+local objMousePos = vec3d()
+local objMouseDir = vec3d()
+local b = box3d()
 
 
 local EditLevel = require 'numo9.ui':subclass()
@@ -248,7 +256,7 @@ function EditLevel:init(args)
 		resizable = true,
 		scrollableWithWheel = true,
 		borderColorIndex = 12,
-		visibility = 'hidden',
+		visibility = 'visible',--'hidden',
 		overflow = 'hidden',
 		zIndex = 5,
 		-- TODO scrollbars...
@@ -283,38 +291,17 @@ function EditLevel:init(args)
 	}
 	self:addChild(self.propsList)
 
-	--[[ not same as in edit.voxelmap and edit.voxcolormap
-	-- those step the origin fwd a small bit
-	local function getMouseRay()
-		local mousePos = self.orbit.pos:clone()
-		local mouseX, mouseY = app.ram.mousePos:unpack()
-		local mouseCoeff = vec2d(
-			2 * (mouseX - .5 * app.width) / app.height,
-			-2 * (mouseY - .5 * app.height) / app.height)
-		local mouseDir =
-			- self.orbit.angle:zAxis()
-			+ self.orbit.angle:xAxis() * mouseCoeff.x
-			+ self.orbit.angle:yAxis() * mouseCoeff.y
-
-		return mousePos, mouseDir
-	end
-	--]]
-
 	local function mapViewMouse(mapView, e)
 		if not self.objectList then return end
 		local bestDistSq = math.huge
 		local bestObjIndex
 		if e.type == 'mousemove' then
 			-- world space mouse pos and dir
-			--local mousePos, mouseDir = getMouseRay() -- I don't trust this
-			local mousePos = self.mousePos
-			local mouseDir = self.mouseDir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
 --print('obj', objIndex)
---print('mousePos', mousePos, 'mouseDir', mouseDir)
-				local objMousePos = self.mousePos:clone()
-				local objMouseDir = self.mouseDir:clone()
+				objMousePos:set(mousePos)
+				objMouseDir:set(mouseDir)
 
 				local ox,oy,oz = 0,0,0
 				if o.pos then
@@ -368,23 +355,22 @@ function EditLevel:init(args)
 					if type(min) == 'table' and #min == 3
 					and type(max) == 'table' and #max == 3
 					then
-						local box = box3d()
-						box.min:set(readvec(min))
-						box.max:set(readvec(max))
-						param = lineBoxDist(box, objMousePos, objMouseDir)
+						b.min:set(readvec(min))
+						b.max:set(readvec(max))
+						param = lineBoxDist(b, objMousePos, objMouseDir)
 					end
 				elseif type(o.size) == 'table'
 				and #o.size == 3
 				then
 --print('using o.pos+o.size')
-					local box = box3d()
-					box.max:set(readvec(o.size))
-					param = lineBoxDist(box, objMousePos, objMouseDir)
+					b.min:set(0,0,0)
+					b.max:set(readvec(o.size))
+					param = lineBoxDist(b, objMousePos, objMouseDir)
 				else
 --print('obj pos', ox, oy, oz)
 --print('mouseLine', mousePos, mouseDir)
 					-- just go by ray distance
-					param = linePointClosestParam(objMousePos, objMouseDir, vec3d(0,0,0))
+					param = linePointClosestParam(objMousePos, objMouseDir, vec3zero)
 				end
 
 				-- tileSize is xy
@@ -762,7 +748,7 @@ end
 local objColor = 12
 local selColor = 27
 
-local b = box3d()
+
 local modelMatPush = matArrType()
 function EditLevel:update()
 	local app = self.app
@@ -774,18 +760,15 @@ function EditLevel:update()
 
 	app:matMenuReset()
 
+	mousePos:set(self.orbit.pos:unpack())
 	local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
-	local mousePos = self.orbit.pos:clone()
-	local mouseCoeff = vec2d(
-		(mouseX - 128) / 128,
-		-(mouseY - 128) / 128)
-	local fwd = -self.orbit.angle:zAxis()
-	local mouseDir = fwd
-		+ self.orbit.angle:xAxis() * mouseCoeff.x
-		+ self.orbit.angle:yAxis() * mouseCoeff.y
-	self.mouseCoeff = mouseCoeff
-	self.mousePos = mousePos
-	self.mouseDir = mouseDir
+	local mouseCoeffX = (mouseX - 128) / 128
+	local mouseCoeffY = -(mouseY - 128) / 128
+	local negfwdx, negfwdy, negfwdz = self.orbit.angle:zAxisUnpack()
+	fwd:set(-negfwdx, -negfwdy, -negfwdz)
+	mouseDir:set(fwd:unpack())
+	mouseDir:madToComp(mouseCoeffX, self.orbit.angle:xAxisUnpack())
+	mouseDir:madToComp(mouseCoeffY, self.orbit.angle:yAxisUnpack())
 
 
 	self.mapView.pos:set(0, 16)
@@ -811,12 +794,12 @@ function EditLevel:update()
 
 		local fwd = -self.orbit.angle:zAxis()
 		app:drawSolidLine3D(
-			self.mousePos.x + fwd.x * 10,
-			self.mousePos.y + fwd.y * 10,
-			self.mousePos.z + fwd.z * 10,
-			self.mousePos.x + self.mouseDir.x * 10,
-			self.mousePos.y + self.mouseDir.y * 10,
-			self.mousePos.z + self.mouseDir.z * 10,
+			mousePos.x + fwd.x * 10,
+			mousePos.y + fwd.y * 10,
+			mousePos.z + fwd.z * 10,
+			mousePos.x + mouseDir.x * 10,
+			mousePos.y + mouseDir.y * 10,
+			mousePos.z + mouseDir.z * 10,
 			2)
 
 		for objIndex,o in ipairs(self.objectList) do
@@ -842,9 +825,8 @@ function EditLevel:update()
 
 			local size = o.size
 			if size then
-				local sx, sy, sz = readvec(size)
-				b.min.x, b.min.y, b.min.z = 0,0,0
-				b.max.x, b.max.y, b.max.z = sx,sy,sz
+				b.min:set(0,0,0)
+				b.max:set(readvec(size))
 				drawBox(app, b, color)
 			else
 				app:drawSolidLine3D(
@@ -946,11 +928,6 @@ function EditLevel:update()
 
 		self.orbit:endDraw()
 		app:drawMenuText(#self.objectList.." objects", 4, 16)
-
-
-		app:drawMenuText(tostring(self.mousePos), 0, 24)
-		app:drawMenuText(tostring(self.mouseDir), 0, 32)
-		app:drawMenuText(tostring(self.mouseCoeff), 0, 40)
 	end
 
 	if not self:newUI_update()
