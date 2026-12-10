@@ -67,12 +67,12 @@ ch.childIndexInParent = i
 	self.parentSSClipBox.min:set(0,0)
 	self.parentSSClipBox.max:set(app.width, app.height)
 	self:calcScreenSpaceBBox()	-- this is the box for pos & size
-	self.clipped = not self.parentSSClipBox:touches(self.ssbbox)
+	self.occluded = not self.parentSSClipBox:touches(self.ssbbox)
 
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
-if self.clipped then
+if self.occluded then
 	print('!!! WARNING !!! HOW DID ROOT GET CLIPPED?')
 end
 
@@ -197,7 +197,7 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		for i=#self.allWidgetsInOrder,1,-1 do
 			local ch = self.allWidgetsInOrder[i]
 			if ch.visibility ~= 'hidden'	-- hidden prevents mouseover events?
-			and not ch.clipped
+			and not ch.occluded
 			and ch.ssbbox:contains(mousepos)
 			then
 				newWidgetUnderMouse = ch

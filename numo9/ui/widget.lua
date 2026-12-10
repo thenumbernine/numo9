@@ -166,9 +166,13 @@ function UIWidget:drawRecurse(root)
 
 	self:calcScreenSpaceBBox()
 	self.parentSSClipBox:set(self.parent.parentSSClipBox)
-	self.clipped = not self.parentSSClipBox:touches(self.ssbbox)
+	self.occluded = not self.parentSSClipBox:touches(self.ssbbox)
 
-	if self.clipped then return end
+	self.ssbbox:clamp(self.parentSSClipBox)
+
+	if self.occluded then return end
+
+	local parentClipBoxChanged = self.parentSSClipBox:clampChanged(self.ssbbox)
 
 	-- track widgets in drawn order
 	-- used for mouseenter/mouseleave detection
@@ -182,7 +186,7 @@ function UIWidget:drawRecurse(root)
 	-- if our overflow is hidden then
 	if self.overflow == 'hidden' then
 		-- then reduce size of clip-testing for children
-		if self.parentSSClipBox:clampChanged(self.ssbbox) then
+		if parentClipBoxChanged then
 			-- and reset the clip bbox
 			app:setClipRect(
 				self.parentSSClipBox.min.x,
