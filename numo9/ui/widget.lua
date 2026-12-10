@@ -179,8 +179,11 @@ function UIWidget:drawRecurse(root)
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
+	-- if our overflow is hidden then
 	if self.overflow == 'hidden' then
+		-- then reduce size of clip-testing for children
 		if self.parentSSClipBox:clampChanged(self.ssbbox) then
+			-- and reset the clip bbox
 			app:setClipRect(
 				self.parentSSClipBox.min.x,
 				app.height - self.parentSSClipBox.max.y,
@@ -418,10 +421,15 @@ function UIWidget:onMouseMove_bubbleIn(...)
 		end
 	elseif self.isMoving then
 		local ram = self.owner.app.ram
-		local dx = ram.mousePos.x - ram.lastMousePos.x
-		local dy = ram.mousePos.y - ram.lastMousePos.y
-		self.pos.x = self.pos.x + dx
-		self.pos.y = self.pos.y + dy
+		if self.ssbbox:containsPtComp(ram.mousePos.x, ram.mousePos.y)
+		and self.ssbbox:containsPtComp(ram.lastMousePos.x, ram.lastMousePos.y)
+		then
+			local dx = ram.mousePos.x - ram.lastMousePos.x
+			local dy = ram.mousePos.y - ram.lastMousePos.y
+			self.pos.x = self.pos.x + dx
+			self.pos.y = self.pos.y + dy
+		end
+		-- TODO then constrain it to be under the mouse
 	end
 	self:triggerEvents('mousemove', true, ...)
 end

@@ -252,8 +252,9 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {0, 16},
 		size = {80, 240},
-		movable = true,
-		resizable = true,
+		-- FIXME
+		--movable = true,
+		--resizable = true,
 		scrollableWithWheel = true,
 		borderColorIndex = 12,
 		visibility = 'visible',--'hidden',
@@ -273,8 +274,9 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {8, 24},
 		size = {160, 240},
-		movable = true,
-		resizable = true,
+		-- FIXME
+		--movable = true,
+		--resizable = true,
 		scrollableWithWheel = true,
 		borderColorIndex = 12,
 		visibility = 'hidden',

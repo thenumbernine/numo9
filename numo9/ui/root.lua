@@ -340,7 +340,9 @@ function UIRoot:rootEvent(sdlEvent, handleUIEvent)
 		then
 			local w = owner.widgetForTabIndex[owner.menuTabIndex]
 			-- TODO some day this will need to be an event object like in UIRoot:rootEvent
-			if w then w:onClick(UIEvent()) end
+			if w then w:onClick(UIEvent{
+				type = 'click',
+			}) end
 			return true
 		end
 		--]]
