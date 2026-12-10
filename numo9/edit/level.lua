@@ -733,7 +733,7 @@ function EditLevel:writeCodeBlob()
 	xpcall(function()
 		local data = ''
 		for _,k in ipairs(table.keys(metainfo):sort()) do
-			data = data .. k..' = '..tostring(metainfo[k])..'\n'
+			data = data .. '-- '..k..' = '..tostring(metainfo[k])..'\n'
 		end
 		data = data .. '\n'
 		data = data .. 'return '..assert(tolua((assert(self.objectList, "couldn't find objectList"))))..'\n'
