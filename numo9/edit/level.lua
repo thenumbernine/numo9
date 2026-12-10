@@ -85,12 +85,17 @@ blob:
 --]]
 local ffi = require 'ffi'
 local assert = require 'ext.assert'
+local string = require 'ext.string'
 local table = require 'ext.table'
+local math = require 'ext.math'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
 local xpcall = require 'ext.xpcall'{xpcall=xpcall}	-- don't let the env default to _G...
+local vec2d = require 'vec-ffi.vec2d'
 local vec3d = require 'vec-ffi.vec3d'
 local box3d = require 'vec-ffi.box3d'
+local quatd = require 'vec-ffi.quatd'
+local vec4x4fcol = require 'vec-ffi.vec4x4fcol'
 local sdl = require 'sdl'
 
 local Orbit = require 'numo9.ui.orbit'
@@ -405,7 +410,8 @@ function EditLevel:init(args)
 			end
 		end
 		if e.type == 'mousedown' then
-			self.selectedIndex = self.hoverObjIndex
+			self.selectedIndexSet:clear()
+			self.selectedIndexSet[self.hoverObjIndex] = true
 		end
 	end
 	self.mapView = UIWidget{
@@ -438,6 +444,159 @@ function EditLevel:init(args)
 		end
 	end)
 
+	local function onEditModeTextChange()
+		local value = self.objectEditModeText
+		local parts = string.split(value, ','):mapi(function(x)
+			return tonumber(string.trim(x))
+		end)
+
+		if self.objectEditMode == 'translate' then
+			local dx, dy, dz = self.totalTranslation:map(math.round):unpack()
+			local usedx, usedy, usedz = self.axisFlags.x, self.axisFlags.y, self.axisFlags.z
+			if next(self.axisFlags) == nil then usedx, usedy, usedz = true, true, true end
+			if usedx then self.totalTranslation.x = parts[1] and parts:remove(1) or 0 end
+			if usedy then self.totalTranslation.y = parts[1] and parts:remove(1) or 0 end
+			if usedz then self.totalTranslation.z = parts[1] and parts:remove(1) or 0 end
+			self:applyObjectEditMode()
+		elseif self.objectEditMode == 'scale' then
+			self.totalScale = parts[1] or 1
+			self:applyObjectEditMode()
+		elseif self.objectEditMode == 'rotate' then
+			self.screenRotateAngle.w = parts[1] and parts:remove(1) or 0
+			-- it should already by set to whatever fixed axis by axisFlags already, right?
+			self.screenRotateAngle.x = parts[1] and parts:remove(1) or 0
+			self.screenRotateAngle.y = parts[1] and parts:remove(1) or 0
+			self.screenRotateAngle.z = parts[1] and parts:remove(1) or 1
+			self:applyObjectEditMode()
+		end
+	end
+
+	local function setObjectEditPos()
+		if not self.objectList then return end
+		self.posOrig = table.mapi(self.objectList, function(o)
+			return vec3d(readvec(o.pos))
+		end)
+	end
+
+	local function calcCOM()
+		if not self.objectList then return end
+		self.selCOM:set(0,0,0)
+		local count = 0
+		for i in pairs(self.selectedIndexSet) do
+			if i >= 1 and i <= #self.objectList  then
+				local x,y,z = readvec(self.objectList[i])
+				self.selCOM.x = self.selCOM.x + x
+				self.selCOM.y = self.selCOM.y + y
+				self.selCOM.z = self.selCOM.z + z
+				count = count + 1
+			end
+		end
+		if count == 0 then
+			self.objectEditMode = nil
+		else
+			local s = 1 / count
+			self.selCOM.x = self.selCOM.x * s
+			self.selCOM.y = self.selCOM.y * s
+			self.selCOM.z = self.selCOM.z * s
+		end
+	end
+
+	local function resetPosOrigs()
+		if not self.objectList then return end
+		if not self.posOrig then return end
+		for i=1,#self.objectList do
+			self.objectList[i].pos = {self.posOrig[i]:unpack()}
+		end
+	end
+
+	self.uiRoot:addEventListener('keydown', function(uiRoot, e)
+		local sdlkey = e.sdl.key.key
+		if self.objectEditMode then
+			if sdlkey == sdl.SDLK_G
+			or sdlkey == sdl.SDLK_S
+			or sdlkey == sdl.SDLK_R
+			then
+				resetPosOrigs()
+				self.objectEditMode = nil
+			elseif sdlkey == sdl.SDLK_X then
+				resetPosOrigs()
+				self.axisFlags.x = not self.axisFlags.x or nil	-- 'or nil' so false's are nil's, so next(self.axisFlags) == nil means its empty
+			elseif sdlkey == sdl.SDLK_Y then
+				resetPosOrigs()
+				self.axisFlags.y = not self.axisFlags.y or nil
+			elseif sdlkey == sdl.SDLK_Z then
+				resetPosOrigs()
+				self.axisFlags.z = not self.axisFlags.z or nil
+			elseif (sdlkey >= sdl.SDLK_0 and sdlkey <= sdl.SDLK_9)
+			or sdlkey == sdl.SDLK_MINUS
+			or sdlkey == sdl.SDLK_COMMA
+			or sdlkey == sdl.SDLK_PERIOD
+			then
+				self.objectEditModeText = self.objectEditModeText .. string.char(sdlkey)
+				onEditModeTextChange()
+			elseif sdlkey == sdl.SDLK_BACKSPACE then
+				self.objectEditModeText = self.objectEditModeText:sub(1, -2)
+				onEditModeTextChange()
+			elseif sdlkey == sdl.SDLK_RETURN then
+				self.objectEditMode = nil
+				self.axisFlags = {}
+			end
+		else
+			if sdlkey == sdl.SDLK_BACKSPACE
+			or sdlkey == sdl.SDLK_DELETE
+			then
+				-- TODO delete selected
+				if self.objectList then
+					for _,i in ipairs(self.selectedIndexSet:keys():sort():reverse()) do
+						table.remove(self.objectList, i)
+					end
+					self.selectedIndexSet:clear()
+					self:refreshObjectList()
+				end
+			elseif sdlkey == sdl.SDLK_A then
+				if self.objectList then
+					if next(self.selectedIndexSet) == nil then
+						for i=1,#self.objectList do
+							self.selectedIndexSet[i] = true
+						end
+					else
+						self.selectedIndexSet:clear()
+					end
+				end
+			elseif sdlkey == sdl.SDLK_G then
+				self.objectEditMode = 'translate'
+				self.objectEditModeText = ''
+				setObjectEditPos()
+				calcCOM()
+				self.totalTranslation:set(0,0,0)
+			elseif sdlkey == sdl.SDLK_S then
+				self.objectEditMode = 'scale'
+				self.objectEditModeText = ''
+				setObjectEditPos()
+				calcCOM()
+				self.totalScreenTranslate:set(0,0)
+			elseif sdlkey == sdl.SDLK_R then
+				self.objectEditMode = 'rotate'
+				self.objectEditModeText = ''
+				setObjectEditPos()
+				calcCOM()
+				local mouseULX, mouseULY = app.ram.mousePos:unpack()
+				local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
+				self.rotateMouseScreenDownPos = (vec2d(mouseX, mouseY) - 128):normalize()
+				self.rotateMouseScreenDownAngle = math.round(math.deg(self.rotateMouseScreenDownPos:angle()))
+				self.screenRotateAngle = quatd(0,0,1,0)	-- angle-axis
+
+				local drawViewInvMat = vec4x4fcol()
+				drawViewInvMat:inv4x4(app.ram.viewMat)
+				self.selRotFwdDir = vec3d(
+					drawViewInvMat.ptr[8],
+					drawViewInvMat.ptr[9],
+					drawViewInvMat.ptr[10]
+				):normalize()
+			end
+		end
+	end)
+
 	self:onCartLoad()
 end
 
@@ -452,8 +611,17 @@ function EditLevel:onCartLoad()
 	self.orbit.ortho = true
 	self.orbit.orthoWidth = 16
 
-	self.selectedIndex = 1
+	self.selectedIndexSet = table()
 	self.hoverObjIndex = 1
+
+	self.selCOM = vec3d()
+	self.axisFlags = {}
+	self.objectEditMode = ''
+	self.objectEditModeText = ''
+	self.totalTranslation = vec3d()			-- total translation since translate start, in world coordinates
+	self.totalScreenTranslate = vec2d()		-- total translation since scale start, in screen coordinates.  TODO track in world coords and project to plane of vtxs
+	self.totalScale = 1					-- total scale, calculated by self.totalScreenTranslate
+	self.rotateMouseScreenDownPos = vec2d()	-- rotation mouse down screen coordinates relative to center
 
 	self:readCodeBlob()
 end
@@ -516,10 +684,13 @@ function EditLevel:refreshObjectList()
 		text = '-',
 		events = {
 			click = function()
-				if not self.objectList then return end
-				if not self.selectedIndex then return end
-				table.remove(self.objectList, self.selectedIndex)
-				self:refreshObjectList()
+				if self.objectList then
+					for _,i in ipairs(self.selectedIndexSet:keys():sort():reverse()) do
+						table.remove(self.objectList, i)
+					end
+					self:refreshObjectList()
+					self.selectedIndexSet:clear()
+				end
 				-- TODO refresh only what ui changed
 				-- TODO scroll to fit content
 			end,
@@ -532,11 +703,18 @@ function EditLevel:refreshObjectList()
 		text = upchar,
 		events = {
 			click = function()
+				-- TODO move *all* selected up, not just the first
 				if not self.objectList then return end
-				if not self.selectedIndex or self.selectedIndex == 1 then return end
-				if not self.objectList[self.selectedIndex] then return end
-				local o = table.remove(self.objectList, self.selectedIndex)
-				table.insert(self.objectList, self.selectedIndex-1, o)
+				local selectedIndex = next(self.selectedIndexSet)
+				if not selectedIndex or selectedIndex == 1 then return end
+				if not self.objectList[selectedIndex] then return end
+				-- TODO do this to all selected objects?
+				local o = table.remove(self.objectList, selectedIndex)
+				self.selectedIndexSet[selectedIndex] = nil
+				selectedIndex = selectedIndex - 1
+				self.selectedIndexSet:clear()
+				self.selectedIndexSet[selectedIndex] = true
+				table.insert(self.objectList, selectedIndex, o)
 				self:refreshObjectList()
 				-- TODO refresh only what ui changed
 			end,
@@ -549,11 +727,17 @@ function EditLevel:refreshObjectList()
 		text = downchar,
 		events = {
 			click = function()
+				-- TODO move *all* selected down, not just the first
 				if not self.objectList then return end
-				if not self.selectedIndex or self.selectedIndex >= #self.objectList then return end
-				if not self.objectList[self.selectedIndex] then return end
-				local o = table.remove(self.objectList, self.selectedIndex)
-				table.insert(self.objectList, self.selectedIndex+1, o)
+				local selectedIndex = next(self.selectedIndexSet)
+				if not selectedIndex or selectedIndex >= #self.objectList then return end
+				if not self.objectList[selectedIndex] then return end
+				local o = table.remove(self.objectList, selectedIndex)
+				self.selectedIndexSet[selectedIndex] = nil
+				selectedIndex = selectedIndex - 1
+				self.selectedIndexSet:clear()
+				self.selectedIndexSet[selectedIndex] = true
+				table.insert(self.objectList, self.selectedIndex, o)
 				self:refreshObjectList()
 				-- TODO refresh only what ui changed
 			end,
@@ -567,14 +751,19 @@ function EditLevel:refreshObjectList()
 				pos = {x, y},
 				text = '#'..i..' = '..tolua(o),
 				isset = function()
-					return i == self.selectedIndex
+					return self.selectedIndexSet[i]
 				end,
 				events = {
 					mouseenter = function()
-						self.selectedIndex = i
+						self.hoverObjIndex = i
 					end,
 					click = function()
-						self.selectedIndex = i
+						local app = self.app
+						local shift = app:key'lshift' or app:key'rshift'
+						if not shift then
+							self.selectedIndexSet:clear()
+						end
+						self.selectedIndexSet[i] = not self.selectedIndexSet[i] or nil
 						self:openPropsList()
 					end,
 				},
@@ -608,7 +797,9 @@ function EditLevel:openPropsList()
 
 	self.selectedKeyIndex = nil
 
-	local o = self.objectList[self.selectedIndex]
+	local selectedIndex = next(self.selectedIndexSet)
+	if not selectedIndex then return end
+	local o = self.objectList[selectedIndex]
 	if not o then return end
 	local okeys = table.keys(o):sort()
 
@@ -747,6 +938,49 @@ function EditLevel:writeCodeBlob()
 	end)
 end
 
+function EditLevel:applyObjectEditMode()
+	if not self.objectList then return end
+
+	local usedx = self.axisFlags.x
+	local usedy = self.axisFlags.y
+	local usedz = self.axisFlags.z
+	-- none set == all set
+	if next(self.axisFlags) == nil then
+		usedx, usedy, usedz = true, true, true
+	end
+
+	for i in pairs(self.selectedIndexSet) do
+		if i >= 1 and i <= #self.objectList then
+			local o = self.objectList[i]
+			local orig = self.posOrig[i]
+			if self.objectEditMode == 'translate' then
+				o.pos = {orig:unpack()}
+				if usedx then o.pos[1] = o.pos[1] + self.totalTranslation.x end
+				if usedy then o.pos[2] = o.pos[2] + self.totalTranslation.y end
+				if usedz then o.pos[3] = o.pos[3] + self.totalTranslation.z end
+			elseif self.objectEditMode == 'scale' then
+				o.pos = {orig:unpack()}
+				if usedx then o.pos[1] = (o.pos[1] - self.selCOM.x) * self.totalScale + self.selCOM.x end
+				if usedy then o.pos[2] = (o.pos[2] - self.selCOM.y) * self.totalScale + self.selCOM.y end
+				if usedz then o.pos[3] = (o.pos[3] - self.selCOM.z) * self.totalScale + self.selCOM.z end
+			elseif self.objectEditMode == 'rotate' then
+				local q = quatd():fromAngleAxis(
+					self.screenRotateAngle.x,
+					self.screenRotateAngle.y,
+					self.screenRotateAngle.z,
+					self.screenRotateAngle.w
+				)
+				local pos = orig - self.selCOM
+				pos = q:rotate(pos)
+				pos = pos + self.selCOM
+				o.pos = {pos:unpack()}
+			end
+		end
+	end
+end
+
+
+
 local objColor = 12
 local selColor = 27
 
@@ -757,6 +991,8 @@ function EditLevel:update()
 	local ram = app.ram
 	local gameEnv = app.gameEnv
 
+	local lastMouseULX = tonumber(app.ram.lastMousePos.y)
+	local lastMouseULY = tonumber(app.ram.lastMousePos.y)
 	local mouseULX = tonumber(app.ram.mousePos.x)
 	local mouseULY = tonumber(app.ram.mousePos.y)
 
@@ -806,7 +1042,7 @@ function EditLevel:update()
 
 		for objIndex,o in ipairs(self.objectList) do
 			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
-			local color = objIndex == self.selectedIndex and selColor
+			local color = self.selectedIndexSet[objIndex] and selColor
 				or objIndex == self.hoverObjIndex and 3
 				or objColor
 
@@ -928,9 +1164,114 @@ function EditLevel:update()
 			app:onModelMatChange()
 		end
 
+		if (
+			self.objectEditMode == 'translate'
+			or self.objectEditMode == 'scale'
+			or self.objectEditMode == 'rotate'
+		)
+		and (
+			mouseULX ~= lastMouseULX
+			or mouseULY ~= lastMouseULY
+		)
+		then
+			-- inverse-transform screen-coordinates into world-coordinates
+			-- translate/scale accordingly
+
+			local sx, sy, sz
+			for i in pairs(self.selectedIndexSet) do
+				if i >= 1
+				and i <= #self.objectList
+				then
+					local vx, vy, vz = readvec(self.objectList[i].pos)
+					sx, sy, sz = app:transform(vx, vy, vz, 1)
+					break
+				end
+			end
+
+			local x1b, y1b, z1b, w1b = app:invTransform(lastMouseULX, lastMouseULY, sz or 0)
+			local invw1b = 1 / w1b
+			x1b = x1b * invw1b
+			y1b = y1b * invw1b
+			z1b = z1b * invw1b
+
+			local x2b, y2b, z2b, w2b = app:invTransform(mouseULX, mouseULY, sz or 0)
+			local invw2b = 1 / w2b
+			x2b = x2b * invw2b
+			y2b = y2b * invw2b
+			z2b = z2b * invw2b
+
+			local dx = x2b - x1b
+			local dy = y2b - y1b
+			local dz = z2b - z1b
+
+			local usedx = self.axisFlags.x
+			local usedy = self.axisFlags.y
+			local usedz = self.axisFlags.z
+			-- none set == all set
+			if next(self.axisFlags) == nil then
+				usedx, usedy, usedz = true, true, true
+			end
+
+			local rotAxis
+			if self.objectEditMode == 'rotate' then
+				if usedx and usedy and usedz then
+					rotAxis = self.selRotFwdDir
+				else
+					rotAxis = self.selRotFwdDir:clone()
+					-- if you press 'r' then 'x', you expect x-axis rotations, which means ... none of the other axii ...
+					if usedx and not usedy and not usedz then
+						rotAxis:set(1,0,0)
+					elseif not usedx and usedy and not usedz then
+						rotAxis:set(0,1,0)
+					elseif not usedx and not usedy and usedz then
+						rotAxis:set(0,0,1)
+					-- push 'x' and 'y' means rotate the xy plane ...
+					elseif usedx and usedy and not usedz then
+						rotAxis.z = 0
+					elseif usedx and not usedy and usedz then
+						rotAxis.y = 0
+					elseif not usedx and usedy and usedz then
+						rotAxis.x = 0
+					end
+					rotAxis = rotAxis:normalize()
+				end
+			end
+
+			if self.objectEditMode == 'translate' then
+				if not self.editTexCoords then
+					self.totalTranslation.x = self.totalTranslation.x + dx
+					self.totalTranslation.y = self.totalTranslation.y + dy
+					self.totalTranslation.z = self.totalTranslation.z + dz
+				else
+					self.totalTranslation.x = self.totalTranslation.x - tonumber(mouseULX - lastMouseULX) / 256
+					self.totalTranslation.y = self.totalTranslation.y - tonumber(mouseULY - lastMouseULY) / 256
+				end
+			elseif self.objectEditMode == 'scale' then
+				self.totalScreenTranslate.x = self.totalScreenTranslate.x + mouseULX - lastMouseULX
+				self.totalScreenTranslate.y = self.totalScreenTranslate.y + mouseULY - lastMouseULY
+				-- TODO instead, project dx,dy,dz onto the regression plane of all selected vtxs
+				self.totalScale = 1 + .01 * self.totalScreenTranslate.x
+			elseif self.objectEditMode == 'rotate' then
+				local mouseCurrentAngle = math.round(math.deg((vec2d(mouseX, mouseY) - 128):angle()))
+				-- negative because screen coordinates are a LHS system
+				-- TODO TODO TODO make *everything* RHS and even screen-space origin in lower-left
+				self.screenRotateAngle.x = rotAxis.x
+				self.screenRotateAngle.y = rotAxis.y
+				self.screenRotateAngle.z = rotAxis.z
+				self.screenRotateAngle.w = -(mouseCurrentAngle - self.rotateMouseScreenDownAngle)
+			end
+
+			-- actually translate/rotate/scale based on the state vars
+			-- for translate, this is self.totalTranslation
+			-- for scale, this is self.totalScale
+			-- for rotate, this is self.screenRotateAngle
+			self:applyObjectEditMode()
+		end
+
 		self.orbit:endDraw()
 		app:drawMenuText(#self.objectList.." objects", 4, 16)
 	end
+
 
 	if not self:newUI_update()
 	and self.objectList
