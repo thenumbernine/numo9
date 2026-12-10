@@ -50,6 +50,9 @@ function UIWidget:init(args)
 	-- bounds of all children's [pos,pos+size]
 	self.contentBBox = box2d()
 
+	-- clipping bounds copied from parent
+	self.parentSSClipBox = box2d()
+
 	-- root has this to do just this
 	-- textarea has .scroll also, i don't think it's for this
 	-- but i'm going to introduce this in general as a post-clip translate
@@ -150,24 +153,6 @@ function UIWidget:calcScreenSpaceBBox()
 	-- store screen-space pixel positions based on current matrix transforms
 	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(self.pos.x, self.pos.y, self.zIndex, 1)
 	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.pos.x + self.size.x, self.pos.y + self.size.y, self.zIndex, 1)
-
-	if self.parent
-	and self.parent.overflow == 'hidden'
-	then
-		if self.ssbbox.max.x < self.parent.ssbbox.min.x
-		or self.ssbbox.min.x >= self.parent.ssbbox.max.x
-		or self.ssbbox.max.y < self.parent.ssbbox.min.y
-		or self.ssbbox.min.y >= self.parent.ssbbox.max.y
-		then return true end
-
-		self.ssbbox:clamp(self.parent.ssbbox)
-	end
-
-	if self.ssbbox.max.x < 0
-	or self.ssbbox.min.x >= app.width
-	or self.ssbbox.max.y < 0
-	or self.ssbbox.min.y >= app.height
-	then return true end
 end
 
 function UIWidget:drawRecurse(root)
@@ -179,81 +164,66 @@ function UIWidget:drawRecurse(root)
 	local owner = self.owner
 	local app = owner.app
 
-	self.clipped = self:calcScreenSpaceBBox()
+	self:calcScreenSpaceBBox()
+	self.parentSSClipBox:set(self.parent.parentSSClipBox)
+	self.clipped = not self.parentSSClipBox:touches(self.ssbbox)
+
+	if self.clipped then return end
+
+	-- track widgets in drawn order
+	-- used for mouseenter/mouseleave detection
+	root.allWidgetsInOrder:insert(self)
+
+	local cx, cy, cw, ch = app:getClipRect()
 
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
 
-	if not self.clipped then
-		-- track widgets in drawn order
-		-- used for mouseenter/mouseleave detection
-		root.allWidgetsInOrder:insert(self)
+	if self.overflow == 'hidden' then
+		if self.parentSSClipBox:clampChanged(self.ssbbox) then
+			app:setClipRect(
+				self.parentSSClipBox.min.x,
+				app.height - self.parentSSClipBox.max.y,
+				self.parentSSClipBox.max.x - self.parentSSClipBox.min.x,
+				self.parentSSClipBox.max.y - self.parentSSClipBox.min.y)
+		end
 	end
 
-	local cx, cy, cw, ch = app:getClipRect()
+	app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
+	app:matscale(self.scale.x, self.scale.y)
 
-	do --if not self.clipped then
-		if self.overflow == 'hidden' then
-			--[[ set clip rect
-			owner:guiSetClipRect(0, 0, self.size.x, self.size.y)
-			--]]
-			-- [[ reduce
-			local oldx1, oldy1, oldw, oldh = app:getClipRect()
-			local oldx2 = oldx1 + oldw
-			local oldy2 = oldy1 + oldh
+	self:draw()
 
-			local sx1, sy1 = app:transform(0, 0)
-			local sx2, sy2 = app:transform(self.size.x, self.size.y)
-			-- flip y
-			sy1, sy2 =
-				app.ram.screenHeight - 1 - sy2,
-				app.ram.screenHeight - 1 - sy1
+	self.contentBBox:empty()
+	for i,ch in ipairs(self.children) do
+		self.contentBBox:stretchVec(ch.pos)
+		self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
+	end
 
-			sx1 = math.max(sx1, oldx1)
-			sy1 = math.max(sy1, oldy1)
-			sx2 = math.min(sx2, oldx2)
-			sy2 = math.min(sy2, oldy2)
-
-			app:setClipRect(sx1, sy1, sx2 - sx1, sy2 - sy1)
-			--]]
+	-- [[
+	for i,ch in ipairs(self.children) do
+		self.childrenInOrder[i] = ch
+	end
+	for i=#self.children+1,#self.childrenInOrder do
+		self.childrenInOrder[i] = nil
+	end
+	--]]
+	--[[ is this not working?
+	self.childrenInOrder:cleari()
+	for i,ch in ipairs(self.children) do
+		self.childrenInOrder[i] = ch
+	end
+	--]]
+	self.childrenInOrder:sort(function(a,b)
+		if a.zIndex == b.zIndex then
+			return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
 		end
+		return a.zIndex < b.zIndex
+	end)
 
-		app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
-		app:matscale(self.scale.x, self.scale.y)
-
-		self:draw()
-
-		self.contentBBox:empty()
-		for i,ch in ipairs(self.children) do
-			self.contentBBox:stretchVec(ch.pos)
-			self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
-		end
-
-		-- [[
-		for i,ch in ipairs(self.children) do
-			self.childrenInOrder[i] = ch
-		end
-		for i=#self.children+1,#self.childrenInOrder do
-			self.childrenInOrder[i] = nil
-		end
-		--]]
-		--[[ is this not working?
-		self.childrenInOrder:cleari()
-		for i,ch in ipairs(self.children) do
-			self.childrenInOrder[i] = ch
-		end
-		--]]
-		self.childrenInOrder:sort(function(a,b)
-			if a.zIndex == b.zIndex then
-				return (a.childIndexInParent or 0) < (b.childIndexInParent or 0)
-			end
-			return a.zIndex < b.zIndex
-		end)
-
-		-- TODO how to get widgets with higher zIndex to draw over other widgets
-		for i,ch in ipairs(self.childrenInOrder) do
-			ch:drawRecurse(root)
-		end
+	-- TODO how to get widgets with higher zIndex to draw over other widgets
+	for i,ch in ipairs(self.childrenInOrder) do
+		ch:drawRecurse(root)
 	end
 
 	app.ram.modelMat:copy(self.modelMatPush)

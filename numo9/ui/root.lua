@@ -64,7 +64,10 @@ ch.childIndexInParent = i
 	-- ui draw:
 	app:setClipRect(0, 0, clipMax, clipMax)
 
-	self.clipped = self:calcScreenSpaceBBox()
+	self.parentSSClipBox.min:set(0,0)
+	self.parentSSClipBox.max:set(app.width, app.height)
+	self:calcScreenSpaceBBox()	-- this is the box for pos & size
+	self.clipped = not self.parentSSClipBox:touches(self.ssbbox)
 
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
