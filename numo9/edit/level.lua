@@ -118,6 +118,24 @@ local epsilon = 1e-7
 local upchar = string.char(176)
 local downchar = string.char(175)
 
+local function drawPlus3D(app, x, y, z, sx, sy, sz, color)
+	sx = sx or .5
+	sy = sy or .5
+	sz = sz or .5
+	color = color or 12
+	app:drawSolidLine3D(
+		-sx, 0, 0,
+		sx, 0, 0,
+		color, 1, app.paletteMenuTex)
+	app:drawSolidLine3D(
+		0, -sy, 0,
+		0, sy, 0,
+		color, 1, app.paletteMenuTex)
+	app:drawSolidLine3D(
+		0, 0, -sz,
+		0, 0, sz,
+		color, 1, app.paletteMenuTex)
+end
 
 local function readvec(v)
 	if type(v) ~= 'table' then return 0,0,0 end
@@ -129,13 +147,14 @@ end
 
 -- reducing allocations
 local vec3zero = vec3d(0,0,0)
-local mousePos = vec3d()
 local fwd = vec3d()
+local mousePos = vec3d()
 local mouseDir = vec3d()
 local objMousePos = vec3d()
 local objMouseDir = vec3d()
 local b = box3d()
-
+local currentHoverPt = vec3d()
+local mouseRayBestDepth = math.huge
 
 local EditLevel = require 'numo9.ui':subclass()
 
@@ -300,9 +319,9 @@ function EditLevel:init(args)
 
 	local function mapViewMouse(mapView, e)
 		if not self.objectList then return end
-		local bestDistSq = math.huge
-		local bestObjIndex
 		if e.type == 'mousemove' then
+			local bestDepth = math.huge
+			local bestObjIndex
 			-- world space mouse pos and dir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
@@ -336,26 +355,37 @@ function EditLevel:init(args)
 --print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
 				end
 
+				-- parameter of line to intersection, in object-space
 				local param
+
 				if o.isTilemap
 				and type(o.tileSize) == 'table'
 				and #o.tileSize >= 2
 				then
 --print('using o.isTilemap + o.tileSize')
+					-- assume these are the tile-width / tile-height parameters...
 					local tileSizeX, tileSizeY = readvec(o.tileSize)
 --print('tileSize', tileSizeX, tileSizeY)
+					-- TODO this should be based on some 'drawAs16Or8' property
+					local tileSizeBase = 16
+					--[[
 					param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
+					--]]
+					-- [[
+					param = objMousePos.z / objMouseDir.z
+print('param', param)
+					--]]
 
 					-- intersect point in obj-space
 					local tx = objMousePos.x + objMouseDir.x * param
 					local ty = objMousePos.y + objMouseDir.y * param
---print('mouse ray in object space', tx, ty, tz)
-					if not (tx >= 0 and tx < tileSizeX
-						and ty >= 0 and ty < tileSizeY
+print('mouse ray in object space', vec3d(tx, ty, 0))
+					if not (tx >= 0 and tx < tileSizeX * tileSizeBase
+						and ty >= 0 and ty < tileSizeY * tileSizeBase
 					) then
 						param = nil
 					end
-
+--[===[
 				elseif o.bbox then
 					local min = o.bbox.min or o.bbox[1]
 					local max = o.bbox.max or o.bbox[2]
@@ -378,10 +408,11 @@ function EditLevel:init(args)
 --print('mouseLine', mousePos, mouseDir)
 					-- just go by ray distance
 					param = linePointClosestParam(objMousePos, objMouseDir, vec3zero)
+--]===]
 				end
 
 				-- tileSize is xy
-				if param and param >= 0 then
+				if math.isfinite(param) and param >= 0 then
 --print('param', param)
 					-- intersect point in obj-space
 					local tx = objMousePos.x + objMouseDir.x * param
@@ -394,24 +425,35 @@ function EditLevel:init(args)
 					local my = ty * sy + oy
 					local mz = tz * sz + oz
 --print('mouse ray intersect in world space', mx, my, mz)
-					--local distSq = mousePos:distSqComp(mx, my, mz)
-					local distSq = (mousePos.x - mx)^2 + (mousePos.y - my)^2 + (mousePos.z - mz)^2
---print('distSq', distSq)
-					if distSq <= bestDistSq then
+					--local depth = mousePos:distSqComp(mx, my, mz)
+					local depth = fwd:dotComp(mx - mousePos.x, my - mousePos.y, mz - mousePos.z)
+--print('obj', objIndex, 'pos', vec3d(ox,oy,oz), 'depth', depth)
+--print('depth', depth)
+					if depth > 0 and depth < bestDepth then
 --print('...is best')
-						bestDistSq = distSq
+						bestDepth = depth
 						bestObjIndex = objIndex
 					end
 				end
+			end
 
-				if bestObjIndex then
-					self.hoverObjIndex = bestObjIndex
-				end
+			if bestObjIndex then
+				mouseRayBestDepth = bestDepth
+				currentHoverPt:set(
+					mousePos.x + mouseDir.x * mouseRayBestDepth,
+					mousePos.y + mouseDir.y * mouseRayBestDepth,
+					mousePos.z + mouseDir.z * mouseRayBestDepth
+				)
+				self.hoverObjIndex = bestObjIndex
 			end
 		end
 		if e.type == 'mousedown' then
-			self.selectedIndexSet:clear()
-			self.selectedIndexSet[self.hoverObjIndex] = true
+			local app = self.app
+			local shift = app:key'lshift' or app:key'rshift'
+			if not shift then
+				self.selectedIndexSet:clear()
+			end
+			self.selectedIndexSet[self.hoverObjIndex] = not self.selectedIndexSet[self.hoverObjIndex] or nil
 		end
 	end
 	self.mapView = UIWidget{
@@ -511,14 +553,13 @@ function EditLevel:init(args)
 
 	self.uiRoot:addEventListener('keydown', function(uiRoot, e)
 		local sdlkey = e.sdl.key.key
+		local uikey = app:uikey()
 		if self.objectEditMode then
-			if sdlkey == sdl.SDLK_G
-			--[[ TODO this interferes with the wasd flying controls
-			-- how to reconcile the two...
-			or sdlkey == sdl.SDLK_S
-			--]]
-			or sdlkey == sdl.SDLK_R
-			then
+			if uikey and (
+				sdlkey == sdl.SDLK_G
+				or sdlkey == sdl.SDLK_S
+				or sdlkey == sdl.SDLK_R
+			) then
 				resetPosOrigs()
 				self.objectEditMode = nil
 			elseif sdlkey == sdl.SDLK_X then
@@ -556,7 +597,7 @@ function EditLevel:init(args)
 					self.selectedIndexSet:clear()
 					self:refreshObjectList()
 				end
-			elseif sdlkey == sdl.SDLK_A then
+			elseif uikey and sdlkey == sdl.SDLK_A then
 				if self.objectList then
 					if next(self.selectedIndexSet) == nil then
 						for i=1,#self.objectList do
@@ -566,21 +607,19 @@ function EditLevel:init(args)
 						self.selectedIndexSet:clear()
 					end
 				end
-			elseif sdlkey == sdl.SDLK_G then
+			elseif uikey and sdlkey == sdl.SDLK_G then
 				self.objectEditMode = 'translate'
 				self.objectEditModeText = ''
 				setObjectEditPos()
 				calcCOM()
 				self.totalTranslation:set(0,0,0)
-			--[[
-			elseif sdlkey == sdl.SDLK_S then
+			elseif uikey and sdlkey == sdl.SDLK_S then
 				self.objectEditMode = 'scale'
 				self.objectEditModeText = ''
 				setObjectEditPos()
 				calcCOM()
 				self.totalScreenTranslate:set(0,0)
-			--]]
-			elseif sdlkey == sdl.SDLK_R then
+			elseif uikey and sdlkey == sdl.SDLK_R then
 				self.objectEditMode = 'rotate'
 				self.objectEditModeText = ''
 				setObjectEditPos()
@@ -806,7 +845,8 @@ function EditLevel:openPropsList()
 	if not selectedIndex then return end
 	local o = self.objectList[selectedIndex]
 	if not o then return end
-	local okeys = table.keys(o):sort()
+	-- don't sort cuz the keys types are mixed and that'll error
+	local okeys = table.keys(o)
 
 	propsList:addChild(UIButton{
 		owner = self,
@@ -996,23 +1036,34 @@ function EditLevel:update()
 	local ram = app.ram
 	local gameEnv = app.gameEnv
 
+	-- already called?
+	app:matMenuReset()
+
 	local lastMouseULX = tonumber(app.ram.lastMousePos.x)
 	local lastMouseULY = tonumber(app.ram.lastMousePos.y)
 	local mouseULX = tonumber(app.ram.mousePos.x)
 	local mouseULY = tonumber(app.ram.mousePos.y)
-
-	app:matMenuReset()
-
-	mousePos:set(self.orbit.pos:unpack())
 	local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
-	local mouseCoeffX = (mouseX - 128) / 128
-	local mouseCoeffY = -(mouseY - 128) / 128
-	local negfwdx, negfwdy, negfwdz = self.orbit.angle:zAxisUnpack()
-	fwd:set(-negfwdx, -negfwdy, -negfwdz)
-	mouseDir:set(fwd:unpack())
-	mouseDir:madToComp(mouseCoeffX, self.orbit.angle:xAxisUnpack())
-	mouseDir:madToComp(mouseCoeffY, self.orbit.angle:yAxisUnpack())
 
+	local orbit = self.orbit
+	local negfwdx, negfwdy, negfwdz = orbit.angle:zAxisUnpack()
+	fwd:set(-negfwdx, -negfwdy, -negfwdz)
+	local right = orbit.angle:xAxis()
+	local up = orbit.angle:yAxis()
+	local ar = app.width / app.height
+	if orbit.ortho then
+		mousePos = orbit.pos
+			+ right * orbit.orthoWidth * ar * (mouseULX / app.width * 2 - 1)
+			+ up * orbit.orthoWidth * (mouseULY / app.height * 2 - 1)
+		mouseDir:set(fwd:unpack())
+	else
+		mousePos:set(orbit.pos:unpack())
+		local mouseCoeffX = (mouseX - 128) / 128
+		local mouseCoeffY = -(mouseY - 128) / 128
+		mouseDir:set(fwd:unpack())
+		mouseDir:madToComp(mouseCoeffX, right:unpack())
+		mouseDir:madToComp(mouseCoeffY, up:unpack())
+	end
 
 	self.mapView.pos:set(0, 16)
 	self.mapView.size:set(
@@ -1033,20 +1084,13 @@ function EditLevel:update()
 	elseif not self.objectList then
 		app:drawMenuText("didn't get a valid table back from requiring the level file", 4, 128)
 	else
-		self.orbit:beginDraw()
+		orbit:beginDraw()
 
-		local fwd = -self.orbit.angle:zAxis()
-		app:drawSolidLine3D(
-			mousePos.x + fwd.x * 10,
-			mousePos.y + fwd.y * 10,
-			mousePos.z + fwd.z * 10,
-			mousePos.x + mouseDir.x * 10,
-			mousePos.y + mouseDir.y * 10,
-			mousePos.z + mouseDir.z * 10,
-			2)
+		drawPlus3D(app, currentHoverPt.x, currentHoverPt.y, currentHoverPt.z, 1,1,1, 3)
 
 		for objIndex,o in ipairs(self.objectList) do
 			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
+
 			local color = self.selectedIndexSet[objIndex] and selColor
 				or objIndex == self.hoverObjIndex and 3
 				or objColor
@@ -1072,18 +1116,7 @@ function EditLevel:update()
 				b.max:set(readvec(size))
 				drawBox(app, b, color)
 			else
-				app:drawSolidLine3D(
-					-.5*isx, 0, 0,
-					 .5*isx, 0, 0,
-					color, 1, app.paletteMenuTex)
-				app:drawSolidLine3D(
-					0, -.5*isy, 0,
-					0,  .5*isy, 0,
-					color, 1, app.paletteMenuTex)
-				app:drawSolidLine3D(
-					0, 0, -.5*isz,
-					0, 0,  .5*isz,
-					color, 1, app.paletteMenuTex)
+				drawPlus3D(app, 0,0,0, .5*isx, .5*isy, .5*isz, color)
 
 				local bbox = o.bbox
 				if bbox then
@@ -1104,6 +1137,7 @@ function EditLevel:update()
 			then
 				local success, result = xpcall(editorDrawObject, nil, o, self.objectList)
 				if not success then
+					-- TODO just display it somewhere ...
 					print(result)
 				elseif not result then
 					-- return true to skip this
@@ -1273,8 +1307,14 @@ function EditLevel:update()
 			self:applyObjectEditMode()
 		end
 
-		self.orbit:endDraw()
-		app:drawMenuText(#self.objectList.." objects", 4, 16)
+		orbit:endDraw()
+
+		app:drawMenuText(#self.objectList.." objects", 80, 16)
+		app:drawMenuText('best depth '..mouseRayBestDepth, 80, 24)
+		app:drawMenuText(('intersect {%.3f, %.3f, %.3f}'):format(currentHoverPt:unpack()), 80, 32)
+		app:drawMenuText(('mousePos {%.3f, %.3f, %.3f}'):format(mousePos:unpack()), 80, 40)
+		app:drawMenuText(('mouseDir {%.3f, %.3f, %.3f}'):format(mouseDir:unpack()), 80, 32)
+
 
 		local x, y = 180, 16
 		if self.objectEditMode == 'translate' then
@@ -1301,7 +1341,7 @@ function EditLevel:update()
 	if not self:newUI_update()
 	and self.objectList
 	then
-		self.orbit:handleKeys(self)
+		orbit:handleKeys(self)
 	end
 end
 

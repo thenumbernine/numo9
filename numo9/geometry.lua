@@ -124,7 +124,8 @@ distance from line's closest point to that point:
 |r(t) - a| = (x - a) ⋅ v / |v|
 --]]
 local function linePointClosestParam(linePos, lineDir, pt)
-	return lineDir:dot(pt - linePos) / lineDir:dot(lineDir)
+	return lineDir:dotComp(pt.x - linePos.x, pt.y - linePos.y, pt.z - linePos.z)
+		/ lineDir:dot(lineDir)
 end
 
 return {
