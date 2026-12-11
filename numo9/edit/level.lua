@@ -385,7 +385,6 @@ function EditLevel:init(args)
 					) then
 						param = nil
 					end
---[===[
 				elseif o.bbox then
 					local min = o.bbox.min or o.bbox[1]
 					local max = o.bbox.max or o.bbox[2]
@@ -408,7 +407,6 @@ function EditLevel:init(args)
 --print('mouseLine', mousePos, mouseDir)
 					-- just go by ray distance
 					param = linePointClosestParam(objMousePos, objMouseDir, vec3zero)
---]===]
 				end
 
 				-- tileSize is xy
