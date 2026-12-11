@@ -148,10 +148,16 @@ function UITextField:draw(...)
 		false,	-- round
 		app.paletteMenuTex)
 
+	-- [[ same as in UIButton
+	local firstCharPos = math.max(0, self.textFieldCursorLoc - self.size.x/5)
+	-- TODO cache this per textFieldCursorLoc or size change
+	local visibleText = self.value:sub(firstCharPos+1, firstCharPos+1 + math.ceil(self.size.x/5))
+--DEBUG:print('drawing ',#visibleText, 'of', #self.value, 'chars')
 	app:drawMenuText(
-		self.value,
-		-5*math.max(0, self.textFieldCursorLoc - self.size.x/5),
+		visibleText,
+		-5*firstCharPos,
 		0, fg, bg)
+	--]]
 
 	if isActive
 	and getTime() % 1 < .5

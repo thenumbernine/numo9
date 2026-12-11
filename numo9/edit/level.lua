@@ -1054,7 +1054,7 @@ function EditLevel:update()
 	if orbit.ortho then
 		mousePos = orbit.pos
 			+ right * orbit.orthoWidth * ar * (mouseULX / app.width * 2 - 1)
-			+ up * orbit.orthoWidth * (mouseULY / app.height * 2 - 1)
+			- up * orbit.orthoWidth * (mouseULY / app.height * 2 - 1)
 		mouseDir:set(fwd:unpack())
 	else
 		mousePos:set(orbit.pos:unpack())
