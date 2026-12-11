@@ -124,16 +124,16 @@ local function drawPlus3D(app, x, y, z, sx, sy, sz, color)
 	sz = sz or .5
 	color = color or 12
 	app:drawSolidLine3D(
-		-sx, 0, 0,
-		sx, 0, 0,
+		x - sx, y, z,
+		x + sx, y, z,
 		color, 1, app.paletteMenuTex)
 	app:drawSolidLine3D(
-		0, -sy, 0,
-		0, sy, 0,
+		x, y - sy, z,
+		x, y + sy, z,
 		color, 1, app.paletteMenuTex)
 	app:drawSolidLine3D(
-		0, 0, -sz,
-		0, 0, sz,
+		x, y, z - sz,
+		x, y, z + sz,
 		color, 1, app.paletteMenuTex)
 end
 
@@ -372,14 +372,14 @@ function EditLevel:init(args)
 					param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
 					--]]
 					-- [[
-					param = objMousePos.z / objMouseDir.z
-print('param', param)
+					param = -objMousePos.z / objMouseDir.z
+--print('param', param)
 					--]]
 
 					-- intersect point in obj-space
 					local tx = objMousePos.x + objMouseDir.x * param
 					local ty = objMousePos.y + objMouseDir.y * param
-print('mouse ray in object space', vec3d(tx, ty, 0))
+--print('mouse ray in object space', vec3d(tx, ty, 0))
 					if not (tx >= 0 and tx < tileSizeX * tileSizeBase
 						and ty >= 0 and ty < tileSizeY * tileSizeBase
 					) then
@@ -1313,7 +1313,7 @@ function EditLevel:update()
 		app:drawMenuText('best depth '..mouseRayBestDepth, 80, 24)
 		app:drawMenuText(('intersect {%.3f, %.3f, %.3f}'):format(currentHoverPt:unpack()), 80, 32)
 		app:drawMenuText(('mousePos {%.3f, %.3f, %.3f}'):format(mousePos:unpack()), 80, 40)
-		app:drawMenuText(('mouseDir {%.3f, %.3f, %.3f}'):format(mouseDir:unpack()), 80, 32)
+		app:drawMenuText(('mouseDir {%.3f, %.3f, %.3f}'):format(mouseDir:unpack()), 80, 48)
 
 
 		local x, y = 180, 16
