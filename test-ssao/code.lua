@@ -129,7 +129,7 @@ update = ||do
 
 		--poke(ramaddr'cullFace', 2)	-- why is this messing up the ui even if i reset cullFace?
 		--mesh(1, 16, 0)	-- cube without z+
-		matscale(1/32768, 1/32768, 1/32768)
+		matscale(1/16384, 1/16384, 1/16384)
 		mesh(0, 16, 0)		-- cube
 		--poke(ramaddr'cullFace', 1)
 		matpop(modelMatrixIndex)
@@ -140,7 +140,7 @@ update = ||do
 	poke(ramaddr'HD2DFlags', 0)
 	matpush(modelMatrixIndex)
 	mattrans(lightOrbit:unpack())
-	matscale(1/32768, 1/32768, 1/32768)
+	matscale(1/16384, 1/16384, 1/16384)
 	mesh(0, 16, 0)		-- cube
 	matpop(modelMatrixIndex)
 	poke(ramaddr'HD2DFlags', HD2DFlags)

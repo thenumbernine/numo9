@@ -830,6 +830,8 @@ function AppVideo:triBuf_flushButDontClear()
 	if useDirectionalShadowmaps
 	and self.ram.HD2DFlags & ffi.C.HD2DFlags_lightingCastShadows ~= 0
 	then
+		gl.glDisable(gl.GL_SCISSOR_TEST)
+
 		-- now - if we're using light - also draw the geom to the lightmap
 		-- that means updating uniforms every render regardless ...
 		if self.inUpdateCallback then
@@ -865,6 +867,8 @@ function AppVideo:triBuf_flushButDontClear()
 
 		--gl.glViewport(0, 0, self.currentVideoMode.fb.width, self.currentVideoMode.fb.height)
 		gl.glViewport(0, 0, self.ram.screenWidth, self.ram.screenHeight)
+
+		gl.glEnable(gl.GL_SCISSOR_TEST)
 
 		self.lightmapFB:unbind()
 		if self.inUpdateCallback then
@@ -1031,7 +1035,7 @@ assert(animSheetTex)
 		self.cullFaceDirty = false
 	elseif self.clipRectDirty then
 		local curClipRect = self.curClipRect
-		gl.glViewport(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
+		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 		self.clipRectDirty = false
 	end
 end
@@ -2361,9 +2365,11 @@ function AppVideo:clearScreen(
 		self.currentVideoMode.fb:unbind()
 
 		self.lightmapFB:bind()
+		gl.glDisable(gl.GL_SCISSOR_TEST)
 		gl.glViewport(0, 0, self.lightmapFB.width, self.lightmapFB.height)
 		gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
 		self.lightmapFB:unbind()
+		gl.glEnable(gl.GL_SCISSOR_TEST)
 		gl.glViewport(0, 0, self.ram.screenWidth, self.ram.screenHeight)
 
 		-- done - rebind the framebuffer if necessary
@@ -3896,6 +3902,8 @@ function AppVideo:flushToFinalRGB(writeBackToVideoModeFB)
 --DEBUG:print('flushToFinalRGB writeBackToVideoModeFB='..tostring(writeBackToVideoModeFB))
 	local ram = self.ram
 
+	gl.glDisable(gl.GL_SCISSOR_TEST)
+
 	local videoMode =
 		self.activeMenu
 		and self.videoModes[255]
@@ -4342,6 +4350,8 @@ gl.glDepthMask(gl.GL_TRUE)
 	self.drawProjMatForLighting:setIdent()
 
 	-- clear the depth too?
+
+	gl.glEnable(gl.GL_SCISSOR_TEST)
 
 --DEBUG:print'flushToFinalRGB done'
 end

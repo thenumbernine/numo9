@@ -223,6 +223,8 @@ function App:initGL()
 	gl.glPixelStorei(gl.GL_PACK_ALIGNMENT, 1)
 	gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
 
+	gl.glEnable(gl.GL_SCISSOR_TEST)
+
 	gl.glDepthFunc(gl.GL_LEQUAL)
 
 	--[[ DOUBLEBUFFER OFF: getting single-buffer to work
