@@ -372,6 +372,7 @@ local AppVideo = {}
 -- maybe this should be its own file?
 -- maybe I'll merge RAMGPU with BlobImage ... and then make framebuffer a blob of its own (nahhhh ...) and then I won't need this to be its own file?
 function AppVideo:initVideoModes()
+	self.curClipRect = {0,0,1,1}
 
 	-- not in RAM yet ... should it be? probably? then I can take it out of the draw API calls...
 	self.paletteOffset = 0
@@ -1029,12 +1030,8 @@ assert(animSheetTex)
 		end
 		self.cullFaceDirty = false
 	elseif self.clipRectDirty then
-		local x, y, w, h = self:getClipRect()
-		x = math.clamp(x, 0, app.width)
-		y = math.clamp(y, 0, app.height)
-		w = math.clamp(w, 0, app.width - x)
-		h = math.clamp(h, 0, app.height - y)
-		gl.glViewport(x, y, w, h)
+		local curClipRect = self.curClipRect
+		gl.glViewport(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 		self.clipRectDirty = false
 	end
 end
@@ -1364,8 +1361,24 @@ function AppVideo:onSpriteMaskChange()
 end
 
 function AppVideo:onClipRectChange()
-	self:triBuf_flush()
-	self.clipRectDirty = true
+	local x, y, w, h = self:getClipRect()
+	x = math.clamp(x, 0, self.width)
+	y = math.clamp(y, 0, self.height)
+	w = math.clamp(w, 0, self.width - x)
+	h = math.clamp(h, 0, self.height - y)
+	local curClipRect = self.curClipRect
+	if curClipRect.x ~= x
+	or curClipRect.y ~= y
+	or curClipRect.w ~= w
+	or curClipRect.h ~= h
+	then
+		curClipRect.x = x
+		curClipRect.y = y
+		curClipRect.w = w
+		curClipRect.h = h
+		self:triBuf_flush()
+		self.clipRectDirty = true
+	end
 end
 
 function AppVideo:onHD2DFlagsChange()
@@ -1758,6 +1771,9 @@ function AppVideo:setVideoMode(modeIndex)
 		self.ram.screenHeight, 0,
 		-1000, 1000
 	) -- and we will set onProjMatChange next...
+
+	self.curClipRect = {0,0,1,1}
+	self.clipRectDirty = true
 
 	self.triBuf_sceneObj = newVideoMode.drawObj
 	self:onModelMatChange()	-- the drawObj changed so make sure it refreshes its modelMat
