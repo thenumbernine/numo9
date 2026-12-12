@@ -1856,7 +1856,6 @@ uniform int transparentIndex;
 uniform int spriteBit;
 uniform int spriteMask;
 
-uniform vec4 clipRect;
 uniform int HD2DFlags;
 uniform vec4 blendColorSolid;
 uniform uint dither;
@@ -2111,14 +2110,6 @@ end ?>
 }
 
 void main() {
-	if (gl_FragCoord.x < clipRect.x ||
-		gl_FragCoord.y < clipRect.y ||
-		gl_FragCoord.x >= clipRect.x + clipRect.z + 1. ||
-		gl_FragCoord.y >= clipRect.y + clipRect.w + 1.
-	) {
-		discard;
-	}
-
 	uvec2 uFragCoord = uvec2(gl_FragCoord);
 	uint threshold = (uFragCoord.y >> 1) & 1u
 		| ((uFragCoord.x ^ uFragCoord.y) & 2u)

@@ -853,7 +853,6 @@ function AppVideo:triBuf_flushButDontClear()
 				-- don't change the model matrix, that way models are transformed to world properly
 				program:setUniform('viewMat', light.viewMat.ptr)
 				program:setUniform('projMat', light.projMat.ptr)
-				gl.glUniform4f(program.uniforms.clipRect.loc, 0, 0, dirLightMapSize.x, dirLightMapSize.y)
 
 				sceneObj.geometry:draw()
 			end
@@ -862,7 +861,6 @@ function AppVideo:triBuf_flushButDontClear()
 		-- restore
 		program:setUniform('viewMat', self.ram.viewMat.ptr)
 		program:setUniform('projMat', self.ram.projMat.ptr)
-		gl.glUniform4f(program.uniforms.clipRect.loc, self:getClipRect())
 
 		--gl.glViewport(0, 0, self.currentVideoMode.fb.width, self.currentVideoMode.fb.height)
 		gl.glViewport(0, 0, self.ram.screenWidth, self.ram.screenHeight)
@@ -952,10 +950,8 @@ assert(animSheetTex)
 	or self.transparentIndexDirty
 	or self.spriteBitDirty
 	or self.spriteMaskDirty
-	or self.clipRectDirty
 	or self.blendColorDirty
 	or self.ditherDirty
-	or self.cullFaceDirty
 	or self.HD2DFlagsDirty
 	or self.frameBufferSizeUniformDirty
 	then
@@ -989,12 +985,6 @@ assert(animSheetTex)
 			program:setUniform('spriteMask', self.spriteMask)	-- not in RAM I guess
 			self.spriteMaskDirty = false
 		end
-		if self.clipRectDirty then
-			gl.glUniform4f(
-				program.uniforms.clipRect.loc,
-				self:getClipRect())
-			self.clipRectDirty = false
-		end
 		if self.blendColorDirty then
 			local blendSolidR, blendSolidG, blendSolidB = rgba5551_to_rgba8888_4ch(self.ram.blendColor)
 			local blendSolidA = self.blendColorA * 255
@@ -1010,21 +1000,6 @@ assert(animSheetTex)
 			gl.glUniform1ui(program.uniforms.dither.loc, self.ram.dither)
 			self.ditherDirty = false
 		end
-		if self.cullFaceDirty then
-			if self.ram.cullFace == 0 then
-				gl.glDisable(gl.GL_CULL_FACE)
-			else
-				gl.glEnable(gl.GL_CULL_FACE)
-				if self.ram.cullFace == 2 then
-					gl.glCullFace(gl.GL_FRONT)
-				else
-					-- 1 or anyother nonzero:
-					gl.glCullFace(gl.GL_BACK)
-				-- lol yes there is a FRONT_AND_BACK accepted but no you cant use it
-				end
-			end
-			self.cullFaceDirty = false
-		end
 		if self.HD2DFlagsDirty then
 			self.HD2DFlagsDirty = false
 			gl.glUniform1i(program.uniforms.HD2DFlags.loc, self.ram.HD2DFlags)
@@ -1039,6 +1014,28 @@ assert(animSheetTex)
 		end
 		--]]
 		program:useNone()
+	elseif self.cullFaceDirty then
+		if self.ram.cullFace == 0 then
+			gl.glDisable(gl.GL_CULL_FACE)
+		else
+			gl.glEnable(gl.GL_CULL_FACE)
+			if self.ram.cullFace == 2 then
+				gl.glCullFace(gl.GL_FRONT)
+			else
+				-- 1 or anyother nonzero:
+				gl.glCullFace(gl.GL_BACK)
+			-- lol yes there is a FRONT_AND_BACK accepted but no you cant use it
+			end
+		end
+		self.cullFaceDirty = false
+	elseif self.clipRectDirty then
+		local x, y, w, h = self:getClipRect()
+		x = math.clamp(x, 0, app.width)
+		y = math.clamp(y, 0, app.height)
+		w = math.clamp(w, 0, app.width - x)
+		h = math.clamp(h, 0, app.height - y)
+		gl.glViewport(x, y, w, h)
+		self.clipRectDirty = false
 	end
 end
 
