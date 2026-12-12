@@ -38,7 +38,6 @@ function Console:init(args)
 
 	self.lines = table()
 
-	self.cmdHistory = table()
 	self.cmdHistoryIndex = nil
 
 	-- TODO 'getFocus' or TODO always reload?
@@ -74,7 +73,11 @@ function Console:runCmdBuf()
 	if cmd ~= '' then
 		-- how about if the cmd is a previous cmd? also don't insert?
 		--  or insert and remove all other instances so it is on top of the history?
-		self.cmdHistory:insert(cmd)
+		app.cfg.cmdHistory:insert(cmd)
+		local maxHistory = 100
+		if #app.cfg.cmdHistory > maxHistory then
+			app.cfg.cmdHistory = app.cfg.cmdHistory:sub(-maxHistory)
+		end
 	end
 	self.cmdHistoryIndex = nil
 	self.cmdbuf = ''
@@ -121,9 +124,10 @@ print(...)
 end
 
 function Console:selectHistory(dx)
-	local n = #self.cmdHistory
+	local app = self.app
+	local n = #app.cfg.cmdHistory
 	self.cmdHistoryIndex = (((self.cmdHistoryIndex or n+1) + dx - 1) % n) + 1
-	self.cmdbuf = self.cmdHistory[self.cmdHistoryIndex] or ''
+	self.cmdbuf = app.cfg.cmdHistory[self.cmdHistoryIndex] or ''
 	self.cursorLoc = #self.cmdbuf
 end
 
@@ -180,7 +184,13 @@ function Console:update()
 
 	local shownLines = math.min(#self.lines, maxLines - (numCmdBufWithPromptRows-1))
 	app:setBlendMode(3)
-	app:drawSolidRect(0, 0, self.width, (shownLines + 1) * spriteSize.y, 0xf0)
+	app:drawSolidRect(
+		0, 0,
+		self.width, (shownLines + 1) * spriteSize.y,
+		0xf0,
+		nil, nil,
+		app.paletteMenuTex
+	)
 	app:setBlendMode(0xff)
 
 	local cursorPosX = 0
@@ -195,7 +205,13 @@ function Console:update()
 		end
 		--]]
 		local w = app:drawMenuText(l, 0, cursorPosY, self.fgColor, self.bgColor)
-		app:drawSolidRect(w, cursorPosY, app.ram.screenWidth, 8, 0x10)	-- which black is solid?
+		app:drawSolidRect(
+			w, cursorPosY,
+			app.ram.screenWidth, 8,
+			0x10,
+			nil, nil,
+			app.paletteMenuTex
+		)
 		cursorPosY = cursorPosY + 8
 	end
 	local promptStartY = cursorPosY
@@ -210,7 +226,10 @@ function Console:update()
 		app:drawSolidRect(
 			(cursorDrawLoc % maxcol) * menuFontWidth,
 			promptStartY + math.floor(cursorDrawLoc / maxcol) * 8,
-			8, 8, 0x0c
+			8, 8,
+			12,
+			nil, nil,
+			app.paletteMenuTex
 		)
 	end
 	--cursorPosX = #cmdBufWithPrompt * menuFontWidth

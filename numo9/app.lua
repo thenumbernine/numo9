@@ -1320,6 +1320,11 @@ print('package.loaded', package.loaded)
 	-- allow the player to leave keys unbound?  only set them to defaults when setting the initial cfg?
 	self:buildPlayerEventsMap()
 
+	if type(self.cfg.cmdHistory) ~= 'table' then
+		self.cfg.cmdHistory = {}
+	end
+	setmetatable(self.cfg.cmdHistory, table)
+
 -- setFocus has been neglected ...
 -- ... this will cause the menu to open once its done playing
 -- boot screen or something ...
