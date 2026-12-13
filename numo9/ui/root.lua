@@ -76,6 +76,12 @@ end
 
 	self.root = self
 
+	self.contentBBox:empty()
+	for i,ch in ipairs(self.children) do
+		self.contentBBox:stretchVec(ch.pos)
+		self.contentBBox:stretchComp(ch.pos.x + ch.size.x, ch.pos.y + ch.size.y)
+	end
+
 	for _,ch in ipairs(self.childrenInOrder) do
 		ch:drawRecurse(self)
 	end

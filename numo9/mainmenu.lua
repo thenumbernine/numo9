@@ -30,6 +30,8 @@ function MainMenu:init(...)
 	self:newUI_setup()
 
 	-- TODO this with cartbrowser as well
+	self.lastResizeWidth = nil
+	self.lastResizeHeight = nil
 	self.uiRoot.scrollableWithWheel = true
 end
 
@@ -143,6 +145,8 @@ function MainMenu:setCurrentMenu(name)
 
 print('resetting menu...')
 	-- TODO this with cartbrowser as well
+	self.lastResizeWidth = nil
+	self.lastResizeHeight = nil
 	self.uiRoot.scrollableWithWheel = true
 
 	if self.currentMenu == 'main' then
@@ -535,7 +539,13 @@ function MainMenu:update()
 	local app = self.app
 
 	-- recenter UI
-	self.uiRoot.scrollOffset.x = -((app.width - math.min(app.width, app.height)) * .5) / app.height * 256
+	if self.lastResizeWidth ~= app.width
+	or self.lastResizeHeight ~= app.height
+	then
+		self.lastResizeWidth = app.width
+		self.lastResizeHeight = app.height
+		self.uiRoot.pos.x = ((app.width - math.min(app.width, app.height)) * .5) / app.height * 256
+	end
 
 	-- [[ transparent overlay over our previously drawn cart framebuffer
 	-- TODO make this a DOM element
