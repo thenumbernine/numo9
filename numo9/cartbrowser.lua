@@ -16,7 +16,8 @@ function CartBrowser:init(...)
 	CartBrowser.super.init(self, ...)
 
 	self:newUI_setup()
-	self.uiRoot.overflow = 'scroll'
+	--self.uiRoot.overflow = 'scroll'
+	self.uiRoot.scrollableWithWheel = true
 end
 
 function CartBrowser:gainFocus(...)
@@ -225,6 +226,7 @@ function CartBrowser:refreshThumbTex()
 	end)
 end
 
+--[[
 function CartBrowser:event(e, ...)
 	local app = self.app
 	if e[0].type == sdl.SDL_EVENT_MOUSE_WHEEL then
@@ -254,5 +256,6 @@ function CartBrowser:event(e, ...)
 	end
 	return CartBrowser.super.event(self, e, ...)
 end
+--]]
 
 return CartBrowser
