@@ -178,6 +178,19 @@ function EditMesh3D:init(args)
 	self:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
+		text = 'R',
+		tooltip = 'reset view',
+		events = {
+			click = function()
+				self.orbit:reset()
+			end,
+		},
+	})
+	x = x + 6
+
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
 		text = 'L',
 		tooltip = function() return 'light='..tostring(self.menuUseLighting) end,
 		events = {

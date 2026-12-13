@@ -572,6 +572,19 @@ function EditVoxelMap:init(args)
 	self:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
+		text = 'R',
+		tooltip = 'reset view',
+		events = {
+			click = function()
+				self.orbit:reset()
+			end,
+		},
+	})
+	x = x + 6
+
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
 		text = 'L',
 		tooltip = function() return 'light='..tostring(self.menuUseLighting) end,
 		events = {
@@ -600,7 +613,7 @@ function EditVoxelMap:init(args)
 		local y = 8
 
 		-- tools ... maybe I should put these somewhere else
-		self.toolRadio = UIRadio{
+		self:addChild(UIRadio{
 			owner = self,
 			pos = {x, y},
 			options = {
@@ -636,8 +649,7 @@ function EditVoxelMap:init(args)
 			setSelected = function(result)
 				self.drawMode = result
 			end,
-		}
-		self:addChild(self.toolRadio)
+		})
 		x = x + 6*7 + 1
 
 		self:addChild(UISpinner{

@@ -282,6 +282,19 @@ function EditVoxColorMap:init(args)
 	self:addChild(UIButton{
 		owner = self,
 		pos = {x, y},
+		text = 'R',
+		tooltip = 'reset view',
+		events = {
+			click = function()
+				self.orbit:reset()
+			end,
+		},
+	})
+	x = x + 6
+
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
 		text = 'L',
 		tooltip = function() return 'light='..tostring(self.menuUseLighting) end,
 		events = {
@@ -347,7 +360,7 @@ function EditVoxColorMap:init(args)
 				self.drawMode = result
 			end,
 		})
-		x = x + 6*7
+		x = x + 6*7 + 1
 
 		self:addChild(UISpinner{
 			owner = self,
