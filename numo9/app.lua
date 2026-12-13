@@ -3417,6 +3417,7 @@ function App:openCart(filename)
 	self:matident(2)
 	-- default ortho
 	self:matortho(0, self.ram.screenWidth, self.ram.screenHeight, 0, -1000, 1000)
+
 	self:resetCart()
 
 	-- and read persistent too?
