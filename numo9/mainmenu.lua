@@ -26,7 +26,11 @@ MainMenu.currentMenu = 'main'
 
 function MainMenu:init(...)
 	MainMenu.super.init(self, ...)
+
 	self:newUI_setup()
+
+	-- TODO this with cartbrowser as well
+	self.uiRoot.scrollableWithWheel = true
 end
 
 function MainMenu:open()
@@ -136,6 +140,10 @@ function MainMenu:setCurrentMenu(name)
 	-- TODO state vars reset too?
 	-- easier to just make separate page ui objs and swap children of root?
 	self:newUI_setup()
+
+print('resetting menu...')
+	-- TODO this with cartbrowser as well
+	self.uiRoot.scrollableWithWheel = true
 
 	if self.currentMenu == 'main' then
 		menuSection'NuMo9'

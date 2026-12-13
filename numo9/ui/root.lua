@@ -67,6 +67,8 @@ ch.childIndexInParent = i
 
 	self.modelMatPush:copy(app.ram.modelMat)
 	app:mattrans(self.pos.x, self.pos.y, self.zIndex)
+	app:mattrans(-self.scrollOffset.x, -self.scrollOffset.y)
+	app:matscale(self.scale.x, self.scale.y)
 
 if self.occluded then
 	print('!!! WARNING !!! HOW DID ROOT GET CLIPPED?')
