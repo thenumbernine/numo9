@@ -1356,12 +1356,13 @@ function EditLevel:update()
 
 		orbit:endDraw()
 
-		app:drawMenuText(#self.objectList.." objects", 80, 16)
-		app:drawMenuText('best depth '..mouseRayBestDepth, 80, 24)
-		app:drawMenuText(('intersect {%.3f, %.3f, %.3f}'):format(currentHoverPt:unpack()), 80, 32)
-		app:drawMenuText(('mousePos {%.3f, %.3f, %.3f}'):format(mousePos:unpack()), 80, 40)
-		app:drawMenuText(('mouseDir {%.3f, %.3f, %.3f}'):format(mouseDir:unpack()), 80, 48)
-
+--[[
+app:drawMenuText(#self.objectList.." objects", 80, 16)
+app:drawMenuText('best depth '..mouseRayBestDepth, 80, 24)
+app:drawMenuText(('intersect {%.3f, %.3f, %.3f}'):format(currentHoverPt:unpack()), 80, 32)
+app:drawMenuText(('mousePos {%.3f, %.3f, %.3f}'):format(mousePos:unpack()), 80, 40)
+app:drawMenuText(('mouseDir {%.3f, %.3f, %.3f}'):format(mouseDir:unpack()), 80, 48)
+--]]
 
 		local x, y = 180, 16
 		if self.objectEditMode == 'translate' then
