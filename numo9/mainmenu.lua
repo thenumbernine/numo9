@@ -522,6 +522,7 @@ function MainMenu:setCurrentMenu(name)
 	end
 end
 
+-- TODO center all widgets
 function MainMenu:update()
 	local app = self.app
 

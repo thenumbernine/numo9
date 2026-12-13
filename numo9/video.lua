@@ -2414,12 +2414,16 @@ end
 -- w, h is inclusive, right?  meaning for [0,256)^2 you should call (0,0,255,255)
 -- NOTICE I chose [incl,excl) at first so that I could represent it with bytes for 256x256 screen, but now that I've got bigger screens, meh no point.
 function AppVideo:setClipRect(...)
-	self.ram.clipRect[0], self.ram.clipRect[1], self.ram.clipRect[2], self.ram.clipRect[3] = ...
+	-- TODO it's vec-ffi.box which stores min/max but i'm using it to store min+size... make a new min+size 'delta-box' type
+	local iptr = self.ram.clipRect.min.ptr+0
+	iptr[0], iptr[1], iptr[2], iptr[3] = ...
 	self:onClipRectChange()
 end
 
 function AppVideo:getClipRect()
-	return self.ram.clipRect[0], self.ram.clipRect[1], self.ram.clipRect[2], self.ram.clipRect[3]
+	-- TODO it's vec-ffi.box which stores min/max but i'm using it to store min+size... make a new min+size 'delta-box' type
+	local iptr = self.ram.clipRect.min.ptr+0
+	return iptr[0], iptr[1], iptr[2], iptr[3]
 end
 
 -- for when we blend against solid colors, these go to the shaders to output it

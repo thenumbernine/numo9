@@ -10,7 +10,7 @@ local struct = require 'struct'
 local vec2s = require 'vec-ffi.vec2s'
 local vec2i = require 'vec-ffi.vec2i'
 local vec4x4fcol = require 'vec-ffi.vec4x4fcol'
-
+local box2s = require 'vec-ffi.create_box'(vec2s)
 
 local int8_t = ffi.typeof'int8_t'
 local uint8_t = ffi.typeof'uint8_t'
@@ -132,7 +132,10 @@ local animSheetSize = 1 << animSheetSizeInBits
 assert.eq(animSheetSize, 1024)
 assert.le(animSheetSize, 1 << (ffi.sizeof(animSheetType) << 3))
 
+local clipBoxType = box2s		-- as a box2s this is now .min .max ... should i make a new 'deltabox' that stores pos & size?
 local clipType = int16_t
+assert.eq(clipBoxType.ctype.scalarType, clipType)	-- TODO why is the box's vector type called box.ctype ?
+assert.eq(ffi.sizeof(clipBoxType), 4 * ffi.sizeof(clipType))
 local clipMax = 0x7fff		-- idk why i'm allowing negative values
 
 --[[
@@ -427,7 +430,7 @@ local RAM = struct{
 				-- maybe I'll say rgb565 is maximum but if the user chooses they can change modes to rgb332, indexed, heck why not 4bit or 2bit ...
 				{name='framebuffer', type=ffi.typeof('$['..frameBufferSize:volume()..']', frameBufferType)},
 
-				{name='clipRect', type=ffi.typeof('$[4]', clipType)},
+				{name='clipRect', type=clipBoxType},
 
 				-- TODO [3][4][4] plz
 				{name='modelMat', type=matArrType},

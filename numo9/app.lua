@@ -1732,7 +1732,7 @@ function App:update()
 			--	..' SDL_GetQueuedAudioSize', sdl.SDL_GetQueuedAudioSize(self.audio.deviceID)
 --DEBUG: ..' flush calls: '..self.triBuf_flushCallsPerFrame..' flushes: '..tolua(self.triBuf_flushSizes)
 --DEBUG(flushtrace): ..' flush calls: '..self.triBuf_flushCallsPerFrame..' flushes: '..table.keys(self.triBuf_flushSizesPerTrace):sort():mapi(function(tb) return '\n'..self.triBuf_flushSizesPerTrace[tb]..' from '..tb end):concat()
--- ..' clip: ['..self.ram.clipRect[0]..', '..self.ram.clipRect[1]..', '..self.ram.clipRect[2]..', '..self.ram.clipRect[3]..']'
+-- ..' clip: ['..self.ram.clipRect..']'
 			)
 --DEBUG:self.triBuf_flushCallsPerFrame = 0
 --DEBUG:self.triBuf_flushSizes = {}
