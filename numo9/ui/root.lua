@@ -2,6 +2,7 @@
 root-level, only should be one
 --]]
 local table = require 'ext.table'
+local math = require 'ext.math'
 local vec2d = require 'vec-ffi.vec2d'
 local sdl = require 'sdl'
 local gl = require 'gl'
@@ -382,25 +383,12 @@ function UIRoot:setFocusWidget(widget, event, ...)
 		-- see if widget's screen-space is out of bounds
 		-- if so, scroll parent so it is in bounds
 		-- TODO consider scale?
-		if self.overflow == 'scroll' then
-			local viewPadding = 10
-			local app = self.owner.app
-			-- which to use ...
-			local container = self	-- has .scrollOffset
-			--local container = widget.parent
-			if widget.ssbbox.min.x < 0 then
-				container.scrollOffset.x = container.scrollOffset.x - (widget.ssbbox.min.x + viewPadding)
-			end
-			if widget.ssbbox.min.y < 0 then
-				container.scrollOffset.y = container.scrollOffset.y - (widget.ssbbox.min.y + viewPadding)
-			end
-			if widget.ssbbox.max.x >= app.width then
-				container.scrollOffset.x = container.scrollOffset.x - (widget.ssbbox.max.x - app.width + viewPadding)
-			end
-			if widget.ssbbox.max.y >= app.height then
-				container.scrollOffset.y = container.scrollOffset.y - (widget.ssbbox.max.y - app.height + viewPadding)
-			end
-		end
+		--if self.overflow == 'scroll' then
+		self.scrollOffset.x = widget.pos.x - .5 * self.size.x	-- TODO pos transform through all parents
+		self.scrollOffset.y = widget.pos.y - .5 * self.size.y
+		self.scrollOffset.x = math.clamp(self.scrollOffset.x, 0, self.contentBBox.max.x - self.size.x)
+		self.scrollOffset.y = math.clamp(self.scrollOffset.y, 0, self.contentBBox.max.y - self.size.y)
+		--end
 
 		event.type = 'focusin'
 		self:bubbleCallback(self.activeElement, 'onFocusIn_bubbleIn', 'onFocusIn', event, ...)

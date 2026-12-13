@@ -442,9 +442,6 @@ function UIWidget:onMouseMove(...)
 end
 
 function UIWidget:onWheel_bubbleIn(e, ...)
-if self == self.owner.uiRoot then
-	print(self, 'root onwheel', self.scrollableWithWheel, self.scrollOffset, self.contentBBox)
-end
 	if self.scrollableWithWheel then
 		-- TODO generic 'scrollable', and bound to max of size & contentSize
 		e:stopPropagation()
