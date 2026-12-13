@@ -551,8 +551,8 @@ function UI:newUI_update()
 	because I want the ability to do this in all menus - to have tab to scroll the tabbed widget in-view
 	but it is only needed in mainmenu for now.
 	--]]
-	uiRoot.pos.x = uiRoot.pos.x + uiRoot.scroll.x
-	uiRoot.pos.y = uiRoot.pos.y + uiRoot.scroll.y
+	uiRoot.pos.x = uiRoot.pos.x + uiRoot.scrollOffset.x
+	uiRoot.pos.y = uiRoot.pos.y + uiRoot.scrollOffset.y
 
 	-- reset the menu tab state of 'owner' of all widgets:
 	self.menuTabCounter = 0

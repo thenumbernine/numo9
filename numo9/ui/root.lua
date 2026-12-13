@@ -19,10 +19,6 @@ UIRoot.tag = 'root'	-- or should I call it 'body' or something more dom-like?
 function UIRoot:init(args)
 	UIRoot.super.init(self, args)
 
-	-- extra for my mess of resize-realignment and tab-scroll-to-view(only in mainmenu)
-	-- note that textarea also has .scroll
-	self.scroll = vec2d()
-
 	self.allWidgetsInOrder = table()
 
 	-- who gets keyboard by default?
@@ -382,19 +378,19 @@ function UIRoot:setFocusWidget(widget, event, ...)
 			local viewPadding = 10
 			local app = self.owner.app
 			-- which to use ...
-			local container = self	-- has .scroll
+			local container = self	-- has .scrollOffset
 			--local container = widget.parent
 			if widget.ssbbox.min.x < 0 then
-				container.scroll.x = container.scroll.x - (widget.ssbbox.min.x + viewPadding)
+				container.scrollOffset.x = container.scrollOffset.x - (widget.ssbbox.min.x + viewPadding)
 			end
 			if widget.ssbbox.min.y < 0 then
-				container.scroll.y = container.scroll.y - (widget.ssbbox.min.y + viewPadding)
+				container.scrollOffset.y = container.scrollOffset.y - (widget.ssbbox.min.y + viewPadding)
 			end
 			if widget.ssbbox.max.x >= app.width then
-				container.scroll.x = container.scroll.x - (widget.ssbbox.max.x - app.width + viewPadding)
+				container.scrollOffset.x = container.scrollOffset.x - (widget.ssbbox.max.x - app.width + viewPadding)
 			end
 			if widget.ssbbox.max.y >= app.height then
-				container.scroll.y = container.scroll.y - (widget.ssbbox.max.y - app.height + viewPadding)
+				container.scrollOffset.y = container.scrollOffset.y - (widget.ssbbox.max.y - app.height + viewPadding)
 			end
 		end
 
