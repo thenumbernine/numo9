@@ -600,7 +600,7 @@ function EditVoxelMap:init(args)
 		local y = 8
 
 		-- tools ... maybe I should put these somewhere else
-		self:addChild(UIRadio{
+		self.toolRadio = UIRadio{
 			owner = self,
 			pos = {x, y},
 			options = {
@@ -636,8 +636,9 @@ function EditVoxelMap:init(args)
 			setSelected = function(result)
 				self.drawMode = result
 			end,
-		})
-		x = x + 6*7
+		}
+		self:addChild(self.toolRadio)
+		x = x + 6*7 + 1
 
 		self:addChild(UISpinner{
 			owner = self,

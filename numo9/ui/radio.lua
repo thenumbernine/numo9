@@ -34,6 +34,7 @@ function UIRadio:init(args)
 		})
 		x = x + 6
 	end
+	self.size:set(x, 8)
 end
 
 return UIRadio

@@ -16,18 +16,28 @@ local Orbit = class()
 function Orbit:init(app)
 	self.app = app
 
-	self.scale = 1
-	self.moveSpeed = .3
-	self.ortho = false
-	self.orthoWidth = 1.2
-	self.angle = quatd():fromAngleAxis(1, 0, 0, 30)
-	self.orbit = vec3d(0,0,0)
-	self.pos = self.angle:zAxis() * 1.5 + self.orbit
+	self.angle = quatd()
+	self.orbit = vec3d()
+	self.pos = vec3d()
 
 	-- have to store as a memeber becuase it is used from beginDraw to endDraw
 	self.modelMatPush = matArrType()
 	self.viewMatPush = matArrType()
 	self.projMatPush = matArrType()
+
+	self.ortho = false	-- should this be part of 'reset' as well?
+	self:reset()
+end
+
+function Orbit:reset()
+	self.scale = 1
+	self.moveSpeed = .3
+	self.orthoWidth = 1.2
+	self.angle:fromAngleAxis(1,0,0,30)
+	self.orbit:set(0,0,0)
+	self.pos:set(self.orbit)
+		:madToComp(1.5, self.angle:zAxisUnpack())
+	return self
 end
 
 function Orbit:beginDraw()

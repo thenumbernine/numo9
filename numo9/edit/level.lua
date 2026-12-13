@@ -193,12 +193,6 @@ function EditLevel:init(args)
 		owner = self,
 		pos = {x, y},
 		text = 'O',
-		--[[
-		text = function()
-			return self.orbit.ortho and 'O' or 'P'
-		end,
-		isset = function() return false end,	-- maybe it's a button
-		--]]
 		tooltip = function()
 			return self.orbit.ortho and 'ortho' or 'perspective'
 		end,
@@ -216,6 +210,18 @@ function EditLevel:init(args)
 	self:addChild(self.orthoButton)
 	x = x + 7
 
+	self:addChild(UIButton{
+		owner = self,
+		pos = {x, y},
+		text = 'R',
+		tooltip = 'reset view',
+		events = {
+			click = function()
+				self.orbit:reset()
+			end,
+		},
+	})
+	x = x + 7
 
 	x, y = 0, y + 8
 
@@ -290,6 +296,11 @@ function EditLevel:init(args)
 			mousedown = function(target, e) e:stopPropagation() end,
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
+			wheel = function(target, e) e:stopPropagation() end,
+			keyup = function(target, e) e:stopPropagation() end,
+			keydown = function(target, e) e:stopPropagation() end,
+			input = function(target, e) e:stopPropagation() end,
+			change = function(target, e) e:stopPropagation() end,
 		},
 	}
 	self:addChild(self.objectListPopup)
@@ -313,6 +324,14 @@ function EditLevel:init(args)
 			mousedown = function(target, e) e:stopPropagation() end,
 			mousemove = function(target, e) e:stopPropagation() end,
 			click = function(target, e) e:stopPropagation() end,
+			wheel = function(target, e) e:stopPropagation() end,
+			-- [[ wait i want to block delete/backspace when an input handles it,
+			-- but I don't want inputs to block ctrl+ whatever ... hmm
+			keyup = function(target, e) e:stopPropagation() end,
+			keydown = function(target, e) e:stopPropagation() end,
+			input = function(target, e) e:stopPropagation() end,
+			change = function(target, e) e:stopPropagation() end,
+			--]]
 		},
 	}
 	self:addChild(self.propsList)
@@ -325,6 +344,7 @@ function EditLevel:init(args)
 			-- world space mouse pos and dir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
+				if self.hiddenIndexSet[objIndex] then continue end
 --print('obj', objIndex)
 				objMousePos:set(mousePos)
 				objMouseDir:set(mouseDir)
@@ -549,6 +569,9 @@ function EditLevel:init(args)
 		end
 	end
 
+	-- TODO this is gonna interfere with the textfields so
+	-- make it its own textfield and just give it focus when the ctrl hotkeys are pressed
+	-- (or go back to handling it in :update separate of events...)
 	self.uiRoot:addEventListener('keydown', function(uiRoot, e)
 		local sdlkey = e.sdl.key.key
 		local uikey = app:uikey()
@@ -584,6 +607,7 @@ function EditLevel:init(args)
 				self.axisFlags = {}
 			end
 		else
+			--[[ this will interfere with backspace in inputs...
 			if sdlkey == sdl.SDLK_BACKSPACE
 			or sdlkey == sdl.SDLK_DELETE
 			then
@@ -595,7 +619,9 @@ function EditLevel:init(args)
 					self.selectedIndexSet:clear()
 					self:refreshObjectList()
 				end
-			elseif uikey and sdlkey == sdl.SDLK_A then
+			elseif--]]if
+			uikey and sdlkey == sdl.SDLK_A
+			then
 				if self.objectList then
 					if next(self.selectedIndexSet) == nil then
 						for i=1,#self.objectList do
@@ -637,7 +663,7 @@ function EditLevel:init(args)
 				):normalize()
 			end
 		end
-	end)
+	end, true)
 
 	self:onCartLoad()
 end
@@ -654,6 +680,7 @@ function EditLevel:onCartLoad()
 	self.orbit.orthoWidth = 16
 
 	self.selectedIndexSet = table()
+	self.hiddenIndexSet = table()
 	self.hoverObjIndex = 1
 
 	self.selCOM = vec3d()
@@ -788,7 +815,20 @@ function EditLevel:refreshObjectList()
 	x, y = x0, y + 8
 	if self.objectList then
 		for i,o in ipairs(self.objectList) do
-			local button = UIButton{
+			self.objectListPopup:addChild(UIButton{
+				owner = self,
+				pos = {x, y},
+				text = 'O',
+				isset = function() return not self.hiddenIndexSet[i] end,
+				tooltip = 'hide',
+				events = {
+					click = function()
+						self.hiddenIndexSet[i] = not self.hiddenIndexSet[i] or nil
+					end,
+				},
+			})
+			x = x + 7
+			self.objectListPopup:addChild(UIButton{
 				owner = self,
 				pos = {x, y},
 				text = '#'..i..' = '..tolua(o),
@@ -809,8 +849,7 @@ function EditLevel:refreshObjectList()
 						self:openPropsList()
 					end,
 				},
-			}
-			self.objectListPopup:addChild(button)
+			})
 			x, y = x0, y + 8
 		end
 	end
@@ -923,9 +962,14 @@ function EditLevel:openPropsList()
 						target.tooltip = nil
 						target.bgDesel = nil
 						local oldvalue = o[okeys[ki]]
+print('key #', ki)
+print('oldvalue', oldvalue)
 						o[okeys[ki]] = nil
+print('oldkey', okeys[ki])
 						okeys[ki] = result
+print('newkey', okeys[ki])
 						o[okeys[ki]] = oldvalue
+print('o', tolua(o))
 						self:writeCodeBlob()
 					end
 				end,
@@ -948,7 +992,11 @@ function EditLevel:openPropsList()
 					else
 						target.tooltip = nil
 						target.bgDesel = nil
+print('key #', ki)
+print('key value', okeys[ki])
+print('setting to value', tolua(result))
 						o[okeys[ki]] = result
+print('o', tolua(o))
 						self:writeCodeBlob()
 					end
 				end,
@@ -1087,6 +1135,7 @@ function EditLevel:update()
 		drawPlus3D(app, currentHoverPt.x, currentHoverPt.y, currentHoverPt.z, 1,1,1, 3)
 
 		for objIndex,o in ipairs(self.objectList) do
+			if self.hiddenIndexSet[objIndex] then continue end
 			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
 
 			local color = self.selectedIndexSet[objIndex] and selColor
