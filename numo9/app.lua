@@ -2458,6 +2458,7 @@ function App:matMenuReset()
 	self:matortho(
 		0, self.ram.screenWidth,
 		self.ram.screenHeight, 0)
+	-- TODO stop doing this, just let the editor use native resolution, maybe rescale it to have a min width/height of 256 always
 	local m = math.min(self.width, self.height)
 	self:mattrans((self.width - m) * .5, (self.height - m) * .5)
 	self:matscale(self.width / self.menuSizeInSprites.x, self.height / self.menuSizeInSprites.y)
@@ -4067,6 +4068,13 @@ function App:resize()
 			self:onVoxelmapCullSideFlagsChange()
 		end
 	end
+
+	-- if clip rect is a) set on dirty and b) constrained to video resolution
+	-- then we need to refresh it here
+	self:onClipRectChange()
+	-- viewport too? yeah that did something
+	gl.glViewport(0, 0, self.width, self.height)
+	-- matrices too?
 end
 
 -------------------- EVENTS --------------------

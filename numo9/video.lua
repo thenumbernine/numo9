@@ -1033,10 +1033,6 @@ assert(animSheetTex)
 			end
 		end
 		self.cullFaceDirty = false
-	elseif self.clipRectDirty then
-		local curClipRect = self.curClipRect
-		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
-		self.clipRectDirty = false
 	end
 end
 
@@ -1381,7 +1377,10 @@ function AppVideo:onClipRectChange()
 		curClipRect.w = w
 		curClipRect.h = h
 		self:triBuf_flush()
-		self.clipRectDirty = true
+		-- don't bother wait for next tri draw with dirty bit
+		-- scissor needs to be set immediately
+		local curClipRect = self.curClipRect
+		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 	end
 end
 
@@ -1777,7 +1776,6 @@ function AppVideo:setVideoMode(modeIndex)
 	) -- and we will set onProjMatChange next...
 
 	self.curClipRect = {0,0,1,1}
-	self.clipRectDirty = true
 
 	self.triBuf_sceneObj = newVideoMode.drawObj
 	self:onModelMatChange()	-- the drawObj changed so make sure it refreshes its modelMat
