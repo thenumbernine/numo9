@@ -535,7 +535,7 @@ function MainMenu:update()
 	local app = self.app
 
 	-- recenter UI
-	self.uiRoot.scrollOffset.x = ((app.width - math.min(app.width, app.height)) * .5) / app.height * 256
+	self.uiRoot.scrollOffset.x = -((app.width - math.min(app.width, app.height)) * .5) / app.height * 256
 
 	-- [[ transparent overlay over our previously drawn cart framebuffer
 	-- TODO make this a DOM element
