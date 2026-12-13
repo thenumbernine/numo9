@@ -3047,6 +3047,7 @@ function App:net_openCart(...)
 			end
 		end
 	end
+
 	return result:unpack()
 end
 
@@ -3418,6 +3419,11 @@ function App:openCart(filename)
 	self:matortho(0, self.ram.screenWidth, self.ram.screenHeight, 0, -1000, 1000)
 	self:resetCart()
 
+	-- and read persistent too?
+	-- or only upon run?
+	-- if we load here, don't read, then save in-editor then it'll wipe the save file
+	self:readPersistent(nil)	-- nil means 'reload metainfo and get saveid and reload persistent data'
+
 	return true
 end
 
@@ -3452,6 +3458,40 @@ print('saving persist file: '..cartPersistFile)
 	end
 
 	self.lastPersistWriteTime = nil
+end
+
+function App:readPersistent(metainfo)
+	-- [[ loading metainfo saveid is here and in App:runCart()
+	-- only here as well because openCart() doesn't load the metainfo
+	-- maybe it should?
+	metainfo = metainfo or self.blobs.code[1]:getMetaInfo()
+	local saveid = metainfo.saveid
+	saveid = saveid or sha2.md5(blobsToStr(self.blobs))
+	--]]
+
+	-- here copy persistent into RAM ... here? or somewhere else?  reset maybe? but it persists so reset shouldn't matter ...
+	local cartPersistFile = self.cfgdir(saveid..'.save')
+	if cartPersistFile:exists() then
+--DEBUG:print('loading persist file: '..cartPersistFile)
+		local saveStr = cartPersistFile:read()
+		if saveStr and #saveStr > 0 then
+--DEBUG:print('persist got')
+--DEBUG:print(string.hexdump(saveStr))
+			-- persist blobs should already be in cart ROM, even if they are empty, so ...
+			local p = ffi.cast(uint8_t_p, saveStr)
+			local pend = p + #saveStr
+			for i,blob in ipairs(self.blobs.persist) do
+				-- dangerous to be copying into luajit strings?  should I replace them all with byte-vectors?
+				local tocopy = math.min(blob:getSize(), pend - p)
+				ffi.copy(blob:getPtr(), p, tocopy)
+				blob:copyToROM()
+				p = p + tocopy
+				if p >= pend then break end
+			end
+		end
+	else
+--DEBUG:print('no persist file to load: '..cartPersistFile)
+	end
 end
 
 --[[
@@ -3620,6 +3660,8 @@ function App:runCart()
 		self.metainfo.saveid = sha2.md5(blobsToStr(self.blobs))
 	end
 
+	self:readPersistent(self.metainfo)
+
 	-- build this table for the cart's require() function
 	self.codeBlobForFilename = {}
 	for _,codeBlob in ipairs(self.blobs.code) do
@@ -3627,30 +3669,6 @@ function App:runCart()
 		if metainfo.filename then
 			self.codeBlobForFilename[metainfo.filename] = codeBlob
 		end
-	end
-
-	-- here copy persistent into RAM ... here? or somewhere else?  reset maybe? but it persists so reset shouldn't matter ...
-	local cartPersistFile = self.cfgdir(self.metainfo.saveid..'.save')
-	if cartPersistFile:exists() then
---DEBUG:print('loading persist file: '..cartPersistFile)
-		local saveStr = cartPersistFile:read()
-		if saveStr and #saveStr > 0 then
---DEBUG:print('persist got')
---DEBUG:print(string.hexdump(saveStr))
-			-- persist blobs should already be in cart ROM, even if they are empty, so ...
-			local p = ffi.cast(uint8_t_p, saveStr)
-			local pend = p + #saveStr
-			for i,blob in ipairs(self.blobs.persist) do
-				-- dangerous to be copying into luajit strings?  should I replace them all with byte-vectors?
-				local tocopy = math.min(blob:getSize(), pend - p)
-				ffi.copy(blob:getPtr(), p, tocopy)
-				blob:copyToROM()
-				p = p + tocopy
-				if p >= pend then break end
-			end
-		end
-	else
---DEBUG:print('no persist file to load: '..cartPersistFile)
 	end
 
 	-- set title if it's there ...

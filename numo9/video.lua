@@ -1683,6 +1683,7 @@ function AppVideo:resetVideo()
 --DEBUG:print'App:resetVideo done'
 end
 
+-- called by 'reset RAM' editor button
 function AppVideo:setDirtyCPU()
 	for _,blob in ipairs(self.blobs.sheet) do
 		blob.ramgpu.dirtyCPU = true
@@ -1698,6 +1699,12 @@ function AppVideo:setDirtyCPU()
 	end
 	for _,blob in ipairs(self.blobs.animsheet) do
 		blob.ramgpu.dirtyCPU = true
+	end
+	for _,blob in ipairs(self.blobs.voxelmap) do
+		blob.ramgpu:setDirtyCPU()
+	end
+	for _,blob in ipairs(self.blobs.voxcolormap) do
+		blob.ramgpu:setDirtyCPU()
 	end
 	-- only dirties the current framebuffer (is ok?)
 	self.currentVideoMode.framebufferRAM.dirtyCPU = true

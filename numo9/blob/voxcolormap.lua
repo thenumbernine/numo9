@@ -582,9 +582,13 @@ end
 end
 
 function BlobVoxColorMap:onVoxelmapCullSideFlagsChange()
+	-- TODO compare old bits vs new bits, only flag the chunks on the sides that changed.
+	return self:setDirtyCPU()
+end
+
+function BlobVoxColorMap:setDirtyCPU()
 	self.dirtyCPU = true
 	for i=0,self.chunkVolume-1 do
-		-- TODO compare old bits vs new bits, only flag the chunks on the sides that changed.
 		self.chunks[i].dirtyCPU = true
 	end
 end
