@@ -1019,7 +1019,8 @@ assert(animSheetTex)
 		end
 		--]]
 		program:useNone()
-	elseif self.cullFaceDirty then
+	end
+	if self.cullFaceDirty then
 		if self.ram.cullFace == 0 then
 			gl.glDisable(gl.GL_CULL_FACE)
 		else
