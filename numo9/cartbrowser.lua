@@ -30,6 +30,10 @@ function CartBrowser:gainFocus(...)
 	-- cycle through vfs and find .n9 carts in this dir and ...
 	-- ... make textures for their icons ...
 	-- ... and then have buttons on :update()
+	for i=#self.uiRoot.children,1,-1 do
+		self.uiRoot.children[i]:remove()
+	end
+
 	local x = 0
 	local y = 0
 
