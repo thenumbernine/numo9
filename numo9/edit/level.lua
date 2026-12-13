@@ -1056,7 +1056,7 @@ function EditLevel:update()
 		mouseDir:set(fwd:unpack())
 	else
 		mousePos:set(orbit.pos:unpack())
-		local mouseCoeffX = (mouseX - 128) / 128
+		local mouseCoeffX = (mouseX - 128 * app.width / app.height) / 128
 		local mouseCoeffY = -(mouseY - 128) / 128
 		mouseDir:set(fwd:unpack())
 		mouseDir:madToComp(mouseCoeffX, right:unpack())

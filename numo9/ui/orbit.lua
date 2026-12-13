@@ -33,7 +33,7 @@ end
 function Orbit:beginDraw()
 	local app = self.app
 
-	app:drawSolidRect(0, 8, 256, 256, 0x28, nil, nil, app.paletteMenuTex)
+	--app:drawSolidRect(0, 8, 256, 256, 0x28, nil, nil, app.paletteMenuTex)
 --self:guiSetClipRect(0, 8, 256, 256)
 
 	-- use video's clear so it clears the light depth buf as well (when lighting is enabled)

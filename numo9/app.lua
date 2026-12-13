@@ -2455,12 +2455,7 @@ function App:matMenuReset()
 	self:matident(0)
 	self:matident(1)
 	self:matident(2)
-	self:matortho(
-		0, self.ram.screenWidth,
-		self.ram.screenHeight, 0)
-	-- TODO stop doing this, just let the editor use native resolution, maybe rescale it to have a min width/height of 256 always
-	local m = math.min(self.width, self.height)
-	self:mattrans((self.width - m) * .5, (self.height - m) * .5)
+	self:matortho(0, self.ram.screenWidth, self.ram.screenHeight, 0)
 	self:matscale(self.width / self.menuSizeInSprites.x, self.height / self.menuSizeInSprites.y)
 end
 

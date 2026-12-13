@@ -905,7 +905,7 @@ function EditVoxColorMap:update()
 			-- assume fov is 90°
 			local mouseDir =
 				- self.orbit.angle:zAxis()
-				+ self.orbit.angle:xAxis() * (mouseX - 128) / 128
+				+ self.orbit.angle:xAxis() * (mouseX - 128 * app.width / app.height) / 128
 				- self.orbit.angle:yAxis() * (mouseY - 128) / 128
 
 			-- step along dir a small bit so all ray origins aren't in the same spot (which gets us into a bad place when deciding which way to go when raytracing)

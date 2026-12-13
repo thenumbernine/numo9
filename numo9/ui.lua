@@ -537,12 +537,14 @@ function UI:newUI_update()
 
 	local uiRoot = self.uiRoot
 
-	--[[
-	uiRoot.pos.x, uiRoot.pos.y = app:invTransform(0, 0, 0, 0)
+	--uiRoot.pos.x, uiRoot.pos.y = app:invTransform(0, 0, 0, 0)
+	-- on resize...
 	uiRoot.size.x, uiRoot.size.y = app:invTransform(app.width, app.height, 0, 0)
-	uiRoot.size.x = uiRoot.size.x - uiRoot.pos.x
-	uiRoot.size.y = uiRoot.size.y - uiRoot.pos.y
+	--uiRoot.size.x, uiRoot.size.y = app.width, app.height
+	--uiRoot.size.x = uiRoot.size.x - uiRoot.pos.x
+	--uiRoot.size.y = uiRoot.size.y - uiRoot.pos.y
 
+	--[[
 	TODO TODO TODO
 	mainMenu is gonna scroll its root's .pos
 	but newUI_update already adjusts its .pos on resize

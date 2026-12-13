@@ -1433,7 +1433,7 @@ function EditMesh3D:update()
 				local bestTri
 				local mousePos = orbit.pos * voxelVertexScale_x2
 				local mouseDir = fwd
-					+ orbit.angle:xAxis() * (mouseX - 128) / 128
+					+ orbit.angle:xAxis() * (mouseX - 128 * app.width / app.height) / 128
 					- orbit.angle:yAxis() * (mouseY - 128) / 128
 				for i=0,self:getNumIndexes()-1,3 do
 					local i0 = self:getIndex(i)
