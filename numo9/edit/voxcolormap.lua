@@ -87,9 +87,6 @@ function EditVoxColorMap:init(args)
 		width = 18,		-- forwarded to its textfield
 		valueTable = self,
 		valueKey = blobIndexField,
-		setValue = function(value)
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self[blobSelectField])
 	x = x + 11
@@ -101,9 +98,6 @@ function EditVoxColorMap:init(args)
 		blobName = 'palette',
 		valueTable = self,
 		valueKey = 'paletteBlobIndex',
-		setValue = function(value)
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self.paletteBlobSelect)
 	x = x + 11
@@ -768,6 +762,7 @@ function EditVoxColorMap:init(args)
 		[blobIndexField] = {
 			set = function(private, self, k, v)
 				private[k] = v
+				self.undo:clear()
 				self[blobSelectField].textfield.value = tostring(v)
 			end,
 		},

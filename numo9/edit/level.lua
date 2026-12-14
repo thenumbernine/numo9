@@ -21,7 +21,7 @@ blob:
 	spriteMask
 
 - tilemap
-	tileBBox		(tileX, tileY, tilesWide, tilesHigh)
+	tileBBox		(tileX, tileY, tilesWide, tilesHigh) ... or .tilePos & .tileSize or .tilePos & .size
 	pos				(screenX, screenY ... z <-> mattrans)
 	scale			(not an arg / matscale)
 	angle			(not an arg / matrot)
@@ -144,6 +144,10 @@ local function readvec(v)
 		v.y or v[2] or 0,
 		v.z or v[3] or 0
 end
+
+local resourceKeys = {
+	voxelmap
+}
 
 -- reducing allocations
 local vec3zero = vec3d(0,0,0)
@@ -882,8 +886,11 @@ function EditLevel:openPropsList()
 	if not selectedIndex then return end
 	local o = self.objectList[selectedIndex]
 	if not o then return end
-	-- don't sort cuz the keys types are mixed and that'll error
-	local okeys = table.keys(o)
+	local okeys = table.keys(o):sort(function(a,b)
+		local ta, tb = type(a), type(b)
+		if ta ~= tb then return ta < tb end
+		return a < b
+	end)
 
 	propsList:addChild(UIButton{
 		owner = self,
@@ -939,8 +946,9 @@ function EditLevel:openPropsList()
 			},
 		}
 		propsList:addChild(kvdiv)
-
 		x = x + 6
+
+		-- change key
 		kvdiv:addChild(UITextField{
 			owner = self,
 			pos = {x, 0},
@@ -962,20 +970,17 @@ function EditLevel:openPropsList()
 						target.tooltip = nil
 						target.bgDesel = nil
 						local oldvalue = o[okeys[ki]]
-print('key #', ki)
-print('oldvalue', oldvalue)
 						o[okeys[ki]] = nil
-print('oldkey', okeys[ki])
 						okeys[ki] = result
-print('newkey', okeys[ki])
 						o[okeys[ki]] = oldvalue
-print('o', tolua(o))
 						self:writeCodeBlob()
 					end
 				end,
 			},
 		})
 		x = x + 80 + 1
+
+		-- change value
 		kvdiv:addChild(UITextField{
 			owner = self,
 			pos = {x, 0},
@@ -992,16 +997,167 @@ print('o', tolua(o))
 					else
 						target.tooltip = nil
 						target.bgDesel = nil
-print('key #', ki)
-print('key value', okeys[ki])
-print('setting to value', tolua(result))
 						o[okeys[ki]] = result
-print('o', tolua(o))
 						self:writeCodeBlob()
 					end
 				end,
 			},
 		})
+		-- see if we need a hyperlink to the other resource's editor page
+		local k = okeys[ki]
+		if k == 'sprite' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'sheet'
+						local editor = app[self.editFieldForMode[app.editMode]]
+						app:setMenu(editor)
+
+						-- TODO choose editor's selected-sprite based on o.sprite
+						-- also choose its size based on o.size
+
+						local sheetIndex = tonumber(o.sheet)
+						if sheetIndex then
+							editor.sheetBlobIndex = sheetIndex
+						-- else zero? or keep it what it was?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+					end,
+				},
+			})
+		elseif k == 'tilemap' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'tilemap'
+						local editor = app[self.editFieldForMode[app.editMode]]
+						app:setMenu(editor)
+
+						-- TODO also use .tileBBox .... or .tilePos + .size or .tileSize or something
+						-- also choose its size based on o.size
+
+						local tilemapIndex = tonumber(o.tilemap)
+						if tilemapIndex then
+							editor.tilemapBlobIndex = tilemapIndex
+						-- else zero? or keep it what it was?
+						end
+						local sheetIndex = tonumber(o.sheet)
+						if sheetIndex then
+							editor.sheetBlobIndex = sheetIndex
+						-- else zero? or keep it what it was?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						--[[ TODO support paletteOffset in the tilemap editor?
+						-- or nah?  cuz it already has high 3 bits of palette offset
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+						--]]
+					end,
+				},
+			})
+
+		-- TODO .brush
+		-- TODO .mesh3d
+		-- TODO .voxel ... really just .mesh3d right, but with orientation/scaling?
+		elseif k == 'voxelmap' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'voxelmap'
+						local editor = app[self.editFieldForMode[app.editMode]]
+						app:setMenu(editor)
+
+						local voxelmapIndex = tonumber(o.voxelmap)
+						if voxelmapIndex then
+							editor.voxelmapBlobIndex = voxelmapIndex
+						-- else ... don't goto voxelmap editor?
+						end
+						local sheetIndex = tonumber(o.sheet)
+						if sheetIndex then
+							editor.sheetBlobIndex = sheetIndex
+						-- else zero? or keep it what it was?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						--[[ TODO support paletteOffset in the voxelmap editor
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+						--]]
+					end,
+				},
+			})
+		elseif k == 'voxcolormap' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'voxcolormap'
+						local editor = self.editFieldForMode[app.editMode]
+						app:setMenu(editor)
+
+						local voxColorMapIndex = tonumber(o.voxcolormap)
+						if voxColorMapIndex then
+							editor.voxColorMapBlobIndex = voxColorMapIndex
+						-- else ... don't goto voxcolormap editor?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+					end,
+				},
+			})
+		else
+			x = x + 80 + 1
+		end
+
 		x, y = x0, y + 8
 	end
 end

@@ -30,7 +30,8 @@ function UITextField:init(args)
 	-- captured in parent but optional
 	self.value = self.value or ''
 
-	self.textFieldCursorLoc = #self.value
+	-- start off on lhs for viewing's sake, switch to rhs on focus
+	self.textFieldCursorLoc = 1
 
 	-- max cols to display in text edit
 	self.size.x = assert.index(args, 'width')
@@ -156,7 +157,8 @@ function UITextField:draw(...)
 	app:drawMenuText(visibleText, -5*firstCharPos, 0, fg, bg)
 	--]]
 	-- [[ or rely on drawMenuText to do the clippping
-	app:drawMenuText(self.value, 0, 0, fg, bg)
+	local firstCharPos = math.max(0, self.textFieldCursorLoc - self.size.x/5)
+	app:drawMenuText(self.value, -5*firstCharPos, 0, fg, bg)
 	--]]
 
 	if isActive

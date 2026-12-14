@@ -93,9 +93,6 @@ function EditVoxelMap:init(args)
 		width = 18,		-- forwarded to its textfield
 		valueTable = self,
 		valueKey = blobIndexField,
-		setValue = function(value)
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self[blobSelectField])
 	x = x + 19
@@ -107,9 +104,6 @@ function EditVoxelMap:init(args)
 		blobName = 'sheet',
 		valueTable = self,
 		valueKey = 'sheetBlobIndex',
-		setValue = function(value)
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self.sheetBlobSelect)
 	x = x + 19
@@ -121,9 +115,6 @@ function EditVoxelMap:init(args)
 		blobName = 'palette',
 		valueTable = self,
 		valueKey = 'paletteBlobIndex',
-		setValue = function(value)
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self.paletteBlobSelect)
 	x = x + 19
@@ -1094,6 +1085,7 @@ function EditVoxelMap:init(args)
 		[blobIndexField] = {
 			set = function(private, self, k, v)
 				private[k] = v
+				self.undo:clear()
 				self[blobSelectField].textfield.value = tostring(v)
 			end,
 		},

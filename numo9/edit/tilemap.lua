@@ -90,10 +90,6 @@ function EditTilemap:init(args)
 		blobName = 'tilemap',
 		valueTable = self,
 		valueKey = 'tilemapBlobIndex',
-		setValue = function(value)
-			-- for now only one undo per tilemap at a time
-			self.undo:clear()
-		end,
 	}
 	self:addChild(self.tilemapBlobSelect)
 	x = x + 12
@@ -625,6 +621,10 @@ function EditTilemap:init(args)
 		tilemapBlobIndex = {
 			set = function(private, self, k, v)
 				private[k] = v
+
+				-- for now only one undo per tilemap at a time
+				self.undo:clear()
+
 				self.tilemapBlobSelect.textfield.value = tostring(v)
 			end,
 		},

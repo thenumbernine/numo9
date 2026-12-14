@@ -104,10 +104,6 @@ function EditSheet:init(args)
 			width = 18,
 			valueTable = self,
 			valueKey = 'sheetBlobIndex',
-			setValue = function(value)
-				-- for now only one undo per sheet/palette at a time
-				self.undo:clear()
-			end,
 		}
 		self:addChild(self.sheetBlobSelect)
 		x = x + 19
@@ -119,10 +115,6 @@ function EditSheet:init(args)
 			blobName = 'palette',
 			valueTable = self,
 			valueKey = 'paletteBlobIndex',
-			setValue = function()
-				-- for now only one undo per sheet/palette at a time
-				self.undo:clear()
-			end,
 		}
 		self:addChild(self.paletteBlobSelect)
 		x = x + 19
@@ -944,6 +936,9 @@ function EditSheet:init(args)
 				if private[k] == v then return end
 				private[k] = v
 
+				-- for now only one undo per sheet/palette at a time
+				self.undo:clear()
+
 				-- on self.paletteBlobIndex change...
 				self.paletteBlobSelect.textfield.value = tostring(v)
 
@@ -955,6 +950,10 @@ function EditSheet:init(args)
 			set = function(private, self, k, v)
 				if private[k] == v then return end
 				private[k] = v
+
+				-- for now only one undo per sheet/palette at a time
+				self.undo:clear()
+
 				-- on self.sheetBlobIndex change...
 				self.sheetBlobSelect.textfield.value = tostring(v)
 
