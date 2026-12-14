@@ -143,7 +143,6 @@ function MainMenu:setCurrentMenu(name)
 	-- easier to just make separate page ui objs and swap children of root?
 	self:newUI_setup()
 
-print('resetting menu...')
 	-- TODO this with cartbrowser as well
 	self.lastResizeWidth = nil
 	self.lastResizeHeight = nil

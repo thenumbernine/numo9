@@ -1039,6 +1039,70 @@ function EditLevel:openPropsList()
 					end,
 				},
 			})
+		elseif k == 'sheet' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'sheet'
+						local editor = app[self.editFieldForMode[app.editMode]]
+						app:setMenu(editor)
+
+						local sheetIndex = tonumber(o.sheet)
+						if sheetIndex then
+							editor.sheetBlobIndex = sheetIndex
+						-- else zero? or keep it what it was?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+					end,
+				},
+			})
+		elseif k == 'palette' then
+			x = 160 - 5	-- kvdiv width - button width
+			kvdiv:addChild(UIButton{
+				owner = self,
+				pos = {x, 0},
+				text = '>',
+				tooltip = 'goto '..k,
+				events = {
+					click = function(target, e)
+						local app = self.app
+						-- there's no dedicated palette editor so just use the sheet?  or pick based on what other fielsd are there, i.e. voxelmap, voxcolormap, sprite, etc?
+
+						-- TODO combine these into 'setEditMode' ?
+						app.editMode = 'sheet'
+						local editor = app[self.editFieldForMode[app.editMode]]
+						app:setMenu(editor)
+
+						local sheetIndex = tonumber(o.sheet)
+						if sheetIndex then
+							editor.sheetBlobIndex = sheetIndex
+						-- else zero? or keep it what it was?
+						end
+						local paletteIndex = tonumber(o.palette)
+						if paletteIndex then
+							editor.paletteBlobIndex = paletteIndex
+						end
+						local paletteOffset = tonumber(o.paletteOffset)
+						if paletteOffset then
+							editor.paletteOffset = paletteOffset
+						end
+					end,
+				},
+			})
 		elseif k == 'tilemap' then
 			x = 160 - 5	-- kvdiv width - button width
 			kvdiv:addChild(UIButton{
