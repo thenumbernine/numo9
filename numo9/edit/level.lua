@@ -1135,7 +1135,7 @@ function EditLevel:openPropsList()
 						local app = self.app
 						-- TODO combine these into 'setEditMode' ?
 						app.editMode = 'voxcolormap'
-						local editor = self.editFieldForMode[app.editMode]
+						local editor = app[self.editFieldForMode[app.editMode]]
 						app:setMenu(editor)
 
 						local voxColorMapIndex = tonumber(o.voxcolormap)
