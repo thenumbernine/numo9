@@ -1391,9 +1391,9 @@ local cx,cy,cw,ch = x,y,w,h
 	or curClipRect.w ~= w
 	or curClipRect.h ~= h
 	then
-print('AppVideo:onClipRectChange', ox,oy,ow,oh)
-print('...in screen space', sx,sy,sw,sh)
-print('...clamped ', cx,cy,cw,ch)
+--print('AppVideo:onClipRectChange', ox,oy,ow,oh)
+--print('...in screen space', sx,sy,sw,sh)
+--print('...clamped ', cx,cy,cw,ch)
 		curClipRect.x = x
 		curClipRect.y = y
 		curClipRect.w = w
@@ -1402,7 +1402,7 @@ print('...clamped ', cx,cy,cw,ch)
 		-- don't bother wait for next tri draw with dirty bit
 		-- scissor needs to be set immediately
 		local curClipRect = self.curClipRect
-print('gl.glScissor', curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
+--print('gl.glScissor', curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 -- why does this look like it's clipping way tf to the right, like its offsetting by the screen?
 -- output says for 720x512 window and 256x256 mode it is putting it at {104,0} with size {512,512}... which is right ...
 -- so why does it show something clipped way off target?

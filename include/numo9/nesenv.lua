@@ -1215,17 +1215,23 @@ trace'NMI'
 	-- (is the "nametable" the same as the "background"? or is it sprites with background bit set?)
 	if PPUMASK & PPUMASK_flagEnableBG ~= 0 then
 		tilemap(0, 0, 32, 30, -PPUScrollX, -PPUScrollY, 0, false, 1)
+		if PPUMASK & PPUMASK_flagShowBGLeft ~= 0 then
+			-- clip the 8 left pixels
+			-- TODO do this as clip() instead of here
+			rect(0,0,8,256,0)
+		end
 	end
 
 	-- is sprite rendering enabled?
 	if PPUMASK & PPUMASK_flagEnableSprites ~= 0 then
 		-- draw all sprites ...
+		local bg = false
 		for i=0,255,4 do
 			local addr = n9_OAM_addr + i
 			local y = peek(addr)
 			local sprIndex = peek(addr + 1)
 			local attrs = peek(addr + 2)
-			local bg = attrs & 0x20 ~= 0
+			local priority = attrs & 0x20 ~= 0	-- TODO this is "drawing priority", not bg-vs-sprite
 			local pal = attrs & 3
 			local x = peek(addr + 3)
 
@@ -1243,19 +1249,16 @@ trace'NMI'
 						and sy >= 0 and sy < 240
 						then
 							if sx >= 8
-							-- I think this is wrong ...
-							--or (bg and PPUMASK & PPUMASK_flagShowBGLeft ~= 0)
-							--or (not bg and PPUMASK & PPUMASK_flagShowSpritesLeft ~= 0)
+							or PPUMASK & PPUMASK_flagShowSpritesLeft ~= 0
 							then
 								local sprPix = peek(n9SheetAddr + (
 									(dx | (sprX << 3))
 									| ((dy | (sprY << 3)) << 8)
 								))
-								if sprPix ~= 0 then
-									-- does the framebuffer matter?
-									--if fbAddr(sx | (sy << 8)) ~= 0 then
-									PPUSTATUS |= PPUSTATUS_flagSprite0Hit
-									--end
+								if sprPix & 3 ~= 0 then
+									if peek(fbAddr + (sx | (sy << 8))) & 3 ~= 0 then
+										PPUSTATUS |= PPUSTATUS_flagSprite0Hit
+									end
 								end
 							end
 						end

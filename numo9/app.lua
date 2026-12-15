@@ -2283,6 +2283,7 @@ print('run thread dead')
 		-- then here test for that flag and only re-increment 'needDraw' if it's set
 		if self.currentVideoMode.framebufferRAM.changedSinceDraw then
 			self.currentVideoMode.framebufferRAM.changedSinceDraw = false
+			self.currentVideoMode.framebufferRAM:checkDirtyCPU()	-- flush cpu changes to gpu
 			needDrawCounter = drawCounterNeededToRedraw
 		end
 
@@ -2626,6 +2627,7 @@ local prePokeCode = [=[
 		--]]
 
 		framebufferRAM.dirtyCPU = true
+		framebufferRAM.changedSinceDraw = true
 	end
 --]=]
 
@@ -2940,6 +2942,7 @@ return function(self, dst, src, len)
 		framebufferRAM:checkDirtyGPU()
 		if touchesdst then
 			framebufferRAM.dirtyCPU = true
+			framebufferRAM.changedSinceDraw = true
 		end
 	end
 
