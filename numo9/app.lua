@@ -337,7 +337,7 @@ function App:initGL()
 			if x < 0 or x >= width or y < 0 or y >= height then
 				return
 			end
-			if fbRAM.ctype == 'uint16_t' then	-- 16bpp rgb565
+			if fbRAM.ctype == uint16_t then	-- 16bpp rgb565
 				local addr = self.currentVideoMode.framebufferRAM.addr + 2 * (x + width * y)
 				self:net_pokew(addr, color)
 			else	-- 8bpp indexed or 8bpp rgb332

@@ -55,6 +55,7 @@ function RAMGPUTex:init(args)
 	local channels = assert.index(args, 'channels')
 	if channels ~= 1 then print'DANGER - non-single-channel Image!' end
 	local ctype = assert.index(args, 'ctype')
+	self.ctype = ctype
 	local ctypeSize = ffi.sizeof(ctype)
 	self.pixelSize = channels * ctypeSize
 
