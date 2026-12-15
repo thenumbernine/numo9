@@ -778,10 +778,6 @@ function App:initGL()
 				end
 			end
 
-			-- poke here so mode is set next frame
-			-- for net play's sake use net_poke
-			self:net_poke(ffi.offsetof(RAM, 'videoMode'), modeIndex)
-
 			-- hmm before setting mode, should I flush framebuffer?
 			-- doesn't seem to sync between modes 1 and 0 ...
 			--self.currentVideoMode.framebufferRAM:checkDirtyGPU()
@@ -793,6 +789,10 @@ function App:initGL()
 			-- ... so I will just clear depth for visual effect
 			local result = self:setVideoMode(modeIndex)
 			if result then
+				-- poke here so mode is set next frame
+				-- for net play's sake use net_poke
+				self:net_poke(ffi.offsetof(RAM, 'videoMode'), modeIndex)
+
 				self:clearScreen(nil, nil, true)
 			end
 			return result
