@@ -1363,16 +1363,37 @@ end
 
 function AppVideo:onClipRectChange()
 	local x, y, w, h = self:getClipRect()
+local ox,oy,ow,oh = x,y,w,h
+	-- TODO transform to video-mode-window subregion
+	-- same transform as the final pass to screen in numo9/app.lua
+
+	local videoMode = self.activeMenu and self.videoModes[255] or self.currentVideoMode
+	-- TODO... this shouldn't happen...
+	if not videoMode then return end
+
+	local fx = self.width / videoMode.width
+	local fy = self.height / videoMode.height
+	local fmin = math.min(fx, fy)
+	x = x / math.min(videoMode.width, videoMode.height) * math.min(self.width, self.height) + .5 * (self.width - math.min(self.width, self.height))
+	y = y / math.min(videoMode.width, videoMode.height) * math.min(self.width, self.height) + .5 * (self.height - math.min(self.width, self.height))
+	w = w / math.min(videoMode.width, videoMode.height) * math.min(self.width, self.height)
+	h = h / math.min(videoMode.width, videoMode.height) * math.min(self.width, self.height)
+local sx,sy,sw,sh = x,y,w,h
+
 	x = math.clamp(x, 0, self.width)
 	y = math.clamp(y, 0, self.height)
 	w = math.clamp(w, 0, self.width - x)
 	h = math.clamp(h, 0, self.height - y)
+local cx,cy,cw,ch = x,y,w,h
 	local curClipRect = self.curClipRect
 	if curClipRect.x ~= x
 	or curClipRect.y ~= y
 	or curClipRect.w ~= w
 	or curClipRect.h ~= h
 	then
+print('AppVideo:onClipRectChange', ox,oy,ow,oh)
+print('...in screen space', sx,sy,sw,sh)
+print('...clamped ', cx,cy,cw,ch)
 		curClipRect.x = x
 		curClipRect.y = y
 		curClipRect.w = w
@@ -1381,7 +1402,11 @@ function AppVideo:onClipRectChange()
 		-- don't bother wait for next tri draw with dirty bit
 		-- scissor needs to be set immediately
 		local curClipRect = self.curClipRect
-		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
+print('gl.glScissor', curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
+-- why does this look like it's clipping way tf to the right, like its offsetting by the screen?
+-- output says for 720x512 window and 256x256 mode it is putting it at {104,0} with size {512,512}... which is right ...
+-- so why does it show something clipped way off target?
+--		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 	end
 end
 

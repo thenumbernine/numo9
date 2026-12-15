@@ -329,7 +329,8 @@ p8bit={
 	bnot=|a|bitto(~bitfrom(a)),
 	shl=|a,b|bitto(bitfrom(a)<<bitfrom(b)),
 	shr=|a,b|bitto(bitfrom(a)>>bitfrom(b)),
-	lshr=|a,b|bitto(bitfrom(a)>>>bitfrom(b)),
+	--lshr=|a,b|bitto(bitfrom(a)>>>bitfrom(b)),	-- langfix bug...
+	lshr=|a,b|bitto(bit.arshift(bitfrom(a),bitfrom(b))),
 	rotl=|a,b|bitto(bit.rol(bitfrom(a),bitfrom(b))),
 	rotr=|a,b|bitto(bit.ror(bitfrom(a),bitfrom(b))),
 }
