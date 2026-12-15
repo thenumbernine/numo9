@@ -810,7 +810,6 @@ print('toImage', name, 'width', width, 'height', height)
 	-- how about as code?
 	-- how about something for mapping random resources to random locations in RAM?
 	local flagSrc = move(sections, 'gff')
-	local spriteFlagCode
 	if flagSrc then
 		flagSrc = flagSrc:concat():gsub('%s', '')	-- only hex chars
 		assert.len(flagSrc, 512)
@@ -1290,7 +1289,6 @@ print("total SFX data size if I'd use BRR: "..(
 --]]
 	end
 
-	local musicCode
 	do
 		local musicSrc = move(sections, 'music')
 		local musicTracks = table()
@@ -1625,10 +1623,6 @@ assert.eq(#musicSfxs[1].notes, 34)	-- all always have 32, then i added one with 
 	-- now add our glue between APIs ...
 	code = table{
 		"setfenv(1, require 'numo9.p8env')",
-	}:append{
-		spriteFlagCode
-	}:append{	-- append each separately so if it's nil then it wont leave a nil in the table
-		musicCode
 	}:append{
 		code,
 		-- if this one global seems like a bad idea, I can always just wrap the whole thing in a function , then setfenv on the function env, and then have the function return the _init and _update (to call and set)
