@@ -1,3 +1,5 @@
+-- pico8 compat layer
+-- use with `setfenv(1, require 'numo9.p8env')`
 -- some glue code needs this, might as well generate it dynamically here:
 -- NOTICE if you ever remove ffi from the cartridge API then this will break ...
 updateCounterAddr=ramaddr'updateCounter'
@@ -35,7 +37,7 @@ p8_camera=|x,y|do
 	end
 end
 p8_clip=|x,y,w,h,rel|do
---DEBUG:assert(not rel, 'TODO')
+assert(not rel, 'TODO')
 	if not x then
 		clip(0,0,255,255)
 	else
@@ -336,7 +338,7 @@ p8bit={
 }
 --]]
 
-setfenv(1, {
+return {
 	getfenv=getfenv,	-- for code that uses _ENV...
 	setfenv=setfenv,
 	getmetatable=getmetatable,
@@ -874,4 +876,4 @@ trace'TODO cstore'
 			if _draw then _draw() end
 		end
 	end,
-})
+}

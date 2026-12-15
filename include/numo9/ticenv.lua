@@ -1,3 +1,5 @@
+-- tic80 compat layer
+-- use with `setfenv(1, require 'numo9.ticenv')`
 framebufferAddr=ramaddr'framebuffer'
 persistentDataAddr=blobaddr'persist'
 assert.ge(blobsize'persist', 1024)
@@ -407,4 +409,4 @@ local newG = {
 	end,
 }
 newG._G = newG
-setfenv(1, newG)
+return newG

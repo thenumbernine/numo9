@@ -1624,13 +1624,12 @@ assert.eq(#musicSfxs[1].notes, 34)	-- all always have 32, then i added one with 
 
 	-- now add our glue between APIs ...
 	code = table{
+		"setfenv(1, require 'numo9.p8env')",
+	}:append{
 		spriteFlagCode
 	}:append{	-- append each separately so if it's nil then it wont leave a nil in the table
 		musicCode
 	}:append{
-		'-- begin compat layer',
-		assert(path'n9a_p8_glue.lua':read()),
-		'-- end compat layer',
 		code,
 		-- if this one global seems like a bad idea, I can always just wrap the whole thing in a function , then setfenv on the function env, and then have the function return the _init and _update (to call and set)
 		'__numo9_finished(_init, _update, _update60, _draw)'
@@ -1877,10 +1876,8 @@ elseif cmd == 'tic' or cmd == 'ticrun' then
 	basepath'persist.bin':write(('\0'):rep(0x400))
 
 	code = table{
-		'-- begin compat layer',
 		spriteFlagCode:concat'\n',
-		assert(path'n9a_tic_glue.lua':read()),
-		'-- end compat layer',
+		"setfenv(1, require 'numo9.p8env')",
 	}:append(
 		code
 	):append{
