@@ -2051,9 +2051,7 @@ elseif cmd == 'nes' or cmd == 'nesrun' then
 	basepath'persist.bin':write(('\0'):rep(cartRAMSize))
 
 	local code = table{
-		'-- begin compat layer',
-		assert(path'n9a_nes_glue.lua':read()),
-		'-- end compat layer',
+		"require 'numo9.nesenv'",
 	}
 
 	code = table{
