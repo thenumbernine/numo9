@@ -7,10 +7,11 @@ n9a a file.n9 = pack directory file/ to file.n9
 n9a r file.n9 = pack and run
 --]]
 local ffi = require 'ffi'
-local path = require 'ext.path'
 local math = require 'ext.math'
 local table = require 'ext.table'
 local range = require 'ext.range'
+local path = require 'ext.path'
+local os = require 'ext.os'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
 local timer = require 'ext.timer'
@@ -2069,7 +2070,7 @@ elseif cmd == 'nes' or cmd == 'nesrun' then
 	-- TODO TODO instead, disasm the asm, and transpile it into Lua instructions.
 
 	if cmd == 'nesrun' then
-		assert(os.execute('luajit n9a.lua r "'..path(fn):setext'n9'..'"'))
+		assert(os.exec('luajit n9a.lua r "'..path(basepath:getname()):setext'n9'..'"'))
 	end
 
 else

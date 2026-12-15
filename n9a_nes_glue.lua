@@ -50,7 +50,8 @@ s32=|v| tonumber(int32_t(v))
 
 mode(1)	-- 256x256 8bpp indexed
 
-local hex=|i,n| (('%0'..(n or 2)..'X'):format(tonumber(i)))
+--local hex=|i,n| (('%0'..(n or 2)..'X'):format(tonumber(i)))
+local hex=|i,n| bit.tohex(i,n or 2)
 
 PPUNameTableMirrors = 0	-- 1: CIRAM A10 = PPU A11, 2: CIRAM A10 = PPU A10
 PPUNameTableAltLayout = false
