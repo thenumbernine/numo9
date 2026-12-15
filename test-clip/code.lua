@@ -1,8 +1,8 @@
 local range = require 'ext.range'
 
 local pts = range(5):mapi(||{
-	x=math.random(0,25),
-	y=math.random(0,25),
+	x=math.random(0,5),
+	y=math.random(0,5),
 	vx=math.random()*2-1,
 	vy=math.random()*2-1,
 })
@@ -13,8 +13,7 @@ local modes = range(0,49):append{255}
 
 update=||do
 	--cls()
-
-	-- [[ wait what? why is pset/poke framebuffer-flipped?
+	--[[ wait what? why is pset/poke framebuffer-flipped?
 	-- since when did I decide to have framebuffer coorinates lower-left origin instead of upper-left?
 	-- but let's roll with that
 	-- why is the default proj mat setup to be for upper-left origin?
@@ -71,16 +70,17 @@ update=||do
 		maxx = math.max(maxx, ix)
 		maxy = math.max(maxy, iy)
 	end
+	-- rect y is flipped...
 	--rectb(minx, miny, maxx-minx+1, maxy-miny+1, 13)
 	for _,p in ipairs(pts) do
 		local ix = math.floor(p.x)
 		local iy = math.floor(p.y)
 		-- wait did I alreayd flip my framebuffer?
 		-- low coords are in the lower-left corner...
-		pset(ix, iy, 0xffff)
+		pset(ix, iy, 0x1f << 11)	-- 565 I guess?
 		--pokew((ix + w * iy) << 1, 0xffff)
 
 		-- and this by default is upper-left origin (unless you matortho(0,w,0,h))
-		rect(ix, iy, 1, 1, 12)
+		rect(ix, iy, 1, 1, 8)
 	end
 end
