@@ -1790,8 +1790,6 @@ function AppVideo:setVideoMode(modeIndex)
 		-1000, 1000
 	) -- and we will set onProjMatChange next...
 
-	self.curClipRect = {0,0,1,1}
-
 	self.triBuf_sceneObj = newVideoMode.drawObj
 	self:onModelMatChange()	-- the drawObj changed so make sure it refreshes its modelMat
 	self:onViewMatChange()
@@ -1800,7 +1798,6 @@ function AppVideo:setVideoMode(modeIndex)
 	self:onTransparentIndexChange()
 	self:onSpriteBitChange()
 	self:onSpriteMaskChange()
-	self:onClipRectChange()
 	self:onBlendColorChange()
 	self:onDitherChange()
 	self:onCullFaceChange()
@@ -1822,6 +1819,12 @@ function AppVideo:setVideoMode(modeIndex)
 		self.currentVideoMode.framebufferRAM.dirtyCPU = true
 		self.currentVideoMode.framebufferRAM:checkDirtyCPU()
 	end
+
+	-- since the previous clip() call has been clamped to the previous video mode,
+	-- might as well reset the clip rect as well.
+	-- do it here so that onClipRectChange() can use self.currentVideoMode
+	self.curClipRect = {0,0,1,1}
+	self:setClipRect(0, 0, clipMax, clipMax)
 
 	return true
 end
