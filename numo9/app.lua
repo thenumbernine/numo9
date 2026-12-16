@@ -223,7 +223,6 @@ function App:initGL()
 	gl.glPixelStorei(gl.GL_PACK_ALIGNMENT, 1)
 	gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
 
-	gl.glEnable(gl.GL_SCISSOR_TEST)
 	gl.glScissor(0, 0, self.width, self.height)
 
 	gl.glDepthFunc(gl.GL_LEQUAL)
@@ -1946,7 +1945,11 @@ conn.receivesPerSecond = 0
 			end
 		end
 
-		gl.glEnable(gl.GL_DEPTH_TEST)	-- must wrap proper triBuf_flush()'s
+		-- enable scissors for cart and menu
+		gl.glEnable(gl.GL_SCISSOR_TEST)
+
+		-- must wrap proper triBuf_flush()'s
+		gl.glEnable(gl.GL_DEPTH_TEST)
 
 		-- TODO why is this necessary for `mode(1) cls()` to clear screen in the console?
 		-- why here and not somewhere else?
@@ -2223,6 +2226,9 @@ print('run thread dead')
 		if self.server then
 			self.server:endFrame()
 		end
+
+		-- disable here sometime after cart and menu have updated
+		gl.glDisable(gl.GL_SCISSOR_TEST)
 
 		--[[
 		TODO ... upload framebuf, download framebuf after
