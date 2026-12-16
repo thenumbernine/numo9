@@ -224,6 +224,7 @@ function App:initGL()
 	gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
 
 	gl.glEnable(gl.GL_SCISSOR_TEST)
+	gl.glScissor(0, 0, self.width, self.height)
 
 	gl.glDepthFunc(gl.GL_LEQUAL)
 
@@ -4091,6 +4092,7 @@ function App:resize()
 	self:onClipRectChange()
 	-- viewport too? yeah that did something
 	gl.glViewport(0, 0, self.width, self.height)
+	gl.glScissor(0, 0, self.width, self.height)
 	-- matrices too?
 end
 
