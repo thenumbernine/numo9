@@ -348,113 +348,114 @@ function EditLevel:init(args)
 			-- world space mouse pos and dir
 			-- here, ray trace through the scene, test for any objects you hit
 			for objIndex,o in ipairs(self.objectList) do
-				if self.hiddenIndexSet[objIndex] then continue end
---print('obj', objIndex)
-				objMousePos:set(mousePos)
-				objMouseDir:set(mouseDir)
+				if not self.hiddenIndexSet[objIndex] then
+	--print('obj', objIndex)
+					objMousePos:set(mousePos)
+					objMouseDir:set(mouseDir)
 
-				local ox,oy,oz = 0,0,0
-				if o.pos then
-					ox,oy,oz = readvec(o.pos)
---print('pos', ox, oy, oz)
-					--objMousePos:madToComp(-1, ox,oy,oz)
-					objMousePos.x = objMousePos.x - ox
-					objMousePos.y = objMousePos.y - oy
-					objMousePos.z = objMousePos.z - oz
---print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
-				end
-
-				-- inverse-transform mouse ray into object's local space
-				local sx, sy, sz = 1, 1, 1
-				if o.scale then
-					sx, sy, sz = readvec(o.scale)
---print('scale', sx, sy, sz)
-					-- TODO if scale is < epsilon then I need to make more edge cases further down the line...
-					local isx = (math.abs(sx) < epsilon and 1 or 1/sx)
-					local isy = (math.abs(sy) < epsilon and 1 or 1/sy)
-					local isz = (math.abs(sz) < epsilon and 1 or 1/sz)
-					objMousePos:set(objMousePos.x * isx, objMousePos.y * isy, objMousePos.z * isz)
-					objMouseDir:set(objMouseDir.x * isx, objMouseDir.y * isy, objMouseDir.z * isz)
-					-- renormalize?
---print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
-				end
-
-				-- parameter of line to intersection, in object-space
-				local param
-
-				if o.isTilemap
-				and type(o.tileSize) == 'table'
-				and #o.tileSize >= 2
-				then
---print('using o.isTilemap + o.tileSize')
-					-- assume these are the tile-width / tile-height parameters...
-					local tileSizeX, tileSizeY = readvec(o.tileSize)
---print('tileSize', tileSizeX, tileSizeY)
-					-- TODO this should be based on some 'drawAs16Or8' property
-					local tileSizeBase = 16
-					--[[
-					param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
-					--]]
-					-- [[
-					param = -objMousePos.z / objMouseDir.z
---print('param', param)
-					--]]
-
-					-- intersect point in obj-space
-					local tx = objMousePos.x + objMouseDir.x * param
-					local ty = objMousePos.y + objMouseDir.y * param
---print('mouse ray in object space', vec3d(tx, ty, 0))
-					if not (tx >= 0 and tx < tileSizeX * tileSizeBase
-						and ty >= 0 and ty < tileSizeY * tileSizeBase
-					) then
-						param = nil
+					local ox,oy,oz = 0,0,0
+					if o.pos then
+						ox,oy,oz = readvec(o.pos)
+	--print('pos', ox, oy, oz)
+						--objMousePos:madToComp(-1, ox,oy,oz)
+						objMousePos.x = objMousePos.x - ox
+						objMousePos.y = objMousePos.y - oy
+						objMousePos.z = objMousePos.z - oz
+	--print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
 					end
-				elseif o.bbox then
-					local min = o.bbox.min or o.bbox[1]
-					local max = o.bbox.max or o.bbox[2]
-					if type(min) == 'table' and #min == 3
-					and type(max) == 'table' and #max == 3
+
+					-- inverse-transform mouse ray into object's local space
+					local sx, sy, sz = 1, 1, 1
+					if o.scale then
+						sx, sy, sz = readvec(o.scale)
+	--print('scale', sx, sy, sz)
+						-- TODO if scale is < epsilon then I need to make more edge cases further down the line...
+						local isx = (math.abs(sx) < epsilon and 1 or 1/sx)
+						local isy = (math.abs(sy) < epsilon and 1 or 1/sy)
+						local isz = (math.abs(sz) < epsilon and 1 or 1/sz)
+						objMousePos:set(objMousePos.x * isx, objMousePos.y * isy, objMousePos.z * isz)
+						objMouseDir:set(objMouseDir.x * isx, objMouseDir.y * isy, objMouseDir.z * isz)
+						-- renormalize?
+	--print('objMousePos', objMousePos, 'objMouseDir', objMouseDir)
+					end
+
+					-- parameter of line to intersection, in object-space
+					local param
+
+					if o.isTilemap
+					and type(o.tileSize) == 'table'
+					and #o.tileSize >= 2
 					then
-						b.min:set(readvec(min))
-						b.max:set(readvec(max))
-						param = lineBoxDist(b, objMousePos, objMouseDir)
-					end
-				elseif type(o.size) == 'table'
-				and #o.size == 3
-				then
---print('using o.pos+o.size')
-					b.min:set(0,0,0)
-					b.max:set(readvec(o.size))
-					param = lineBoxDist(b, objMousePos, objMouseDir)
-				else
---print('obj pos', ox, oy, oz)
---print('mouseLine', mousePos, mouseDir)
-					-- just go by ray distance
-					param = linePointClosestParam(objMousePos, objMouseDir, vec3zero)
-				end
+	--print('using o.isTilemap + o.tileSize')
+						-- assume these are the tile-width / tile-height parameters...
+						local tileSizeX, tileSizeY = readvec(o.tileSize)
+	--print('tileSize', tileSizeX, tileSizeY)
+						-- TODO this should be based on some 'drawAs16Or8' property
+						local tileSizeBase = 16
+						--[[
+						param = axisAlignedPlaneLineIntersectParam(2, 0, 1, objMousePos, objMouseDir)
+						--]]
+						-- [[
+						param = -objMousePos.z / objMouseDir.z
+	--print('param', param)
+						--]]
 
-				-- tileSize is xy
-				if math.isfinite(param) and param >= 0 then
---print('param', param)
-					-- intersect point in obj-space
-					local tx = objMousePos.x + objMouseDir.x * param
-					local ty = objMousePos.y + objMouseDir.y * param
-					local tz = objMousePos.z + objMouseDir.z * param	-- should always be zero...
---print('mouse ray in object space', tx, ty, tz)
-					-- have an intersection with the box
-					-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
-					local mx = tx * sx + ox
-					local my = ty * sy + oy
-					local mz = tz * sz + oz
---print('mouse ray intersect in world space', mx, my, mz)
-					--local depth = mousePos:distSqComp(mx, my, mz)
-					local depth = fwd:dotComp(mx - mousePos.x, my - mousePos.y, mz - mousePos.z)
---print('obj', objIndex, 'pos', vec3d(ox,oy,oz), 'depth', depth)
---print('depth', depth)
-					if depth > 0 and depth < bestDepth then
---print('...is best')
-						bestDepth = depth
-						bestObjIndex = objIndex
+						-- intersect point in obj-space
+						local tx = objMousePos.x + objMouseDir.x * param
+						local ty = objMousePos.y + objMouseDir.y * param
+	--print('mouse ray in object space', vec3d(tx, ty, 0))
+						if not (tx >= 0 and tx < tileSizeX * tileSizeBase
+							and ty >= 0 and ty < tileSizeY * tileSizeBase
+						) then
+							param = nil
+						end
+					elseif o.bbox then
+						local min = o.bbox.min or o.bbox[1]
+						local max = o.bbox.max or o.bbox[2]
+						if type(min) == 'table' and #min == 3
+						and type(max) == 'table' and #max == 3
+						then
+							b.min:set(readvec(min))
+							b.max:set(readvec(max))
+							param = lineBoxDist(b, objMousePos, objMouseDir)
+						end
+					elseif type(o.size) == 'table'
+					and #o.size == 3
+					then
+	--print('using o.pos+o.size')
+						b.min:set(0,0,0)
+						b.max:set(readvec(o.size))
+						param = lineBoxDist(b, objMousePos, objMouseDir)
+					else
+	--print('obj pos', ox, oy, oz)
+	--print('mouseLine', mousePos, mouseDir)
+						-- just go by ray distance
+						param = linePointClosestParam(objMousePos, objMouseDir, vec3zero)
+					end
+
+					-- tileSize is xy
+					if math.isfinite(param) and param >= 0 then
+	--print('param', param)
+						-- intersect point in obj-space
+						local tx = objMousePos.x + objMouseDir.x * param
+						local ty = objMousePos.y + objMouseDir.y * param
+						local tz = objMousePos.z + objMouseDir.z * param	-- should always be zero...
+	--print('mouse ray in object space', tx, ty, tz)
+						-- have an intersection with the box
+						-- now fwd-transform to find its world space coord (for distance testing, for best-dist, for best-obj)
+						local mx = tx * sx + ox
+						local my = ty * sy + oy
+						local mz = tz * sz + oz
+	--print('mouse ray intersect in world space', mx, my, mz)
+						--local depth = mousePos:distSqComp(mx, my, mz)
+						local depth = fwd:dotComp(mx - mousePos.x, my - mousePos.y, mz - mousePos.z)
+	--print('obj', objIndex, 'pos', vec3d(ox,oy,oz), 'depth', depth)
+	--print('depth', depth)
+						if depth > 0 and depth < bestDepth then
+	--print('...is best')
+							bestDepth = depth
+							bestObjIndex = objIndex
+						end
 					end
 				end
 			end
@@ -1355,119 +1356,120 @@ function EditLevel:update()
 		drawPlus3D(app, currentHoverPt.x, currentHoverPt.y, currentHoverPt.z, 1,1,1, 3)
 
 		for objIndex,o in ipairs(self.objectList) do
-			if self.hiddenIndexSet[objIndex] then continue end
-			ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
+			if not self.hiddenIndexSet[objIndex] then
+				ffi.copy(modelMatPush, ram.modelMat, ffi.sizeof(modelMatPush))
 
-			local color = self.selectedIndexSet[objIndex] and selColor
-				or objIndex == self.hoverObjIndex and 3
-				or objColor
+				local color = self.selectedIndexSet[objIndex] and selColor
+					or objIndex == self.hoverObjIndex and 3
+					or objColor
 
-			-- draw object here
-			if o.pos then
-				app:mattrans(readvec(o.pos))
-			end
-			local isx,isy,isz = 1,1,1
-			if o.scale then
-				local sx,sy,sz = readvec(o.scale)
-				app:matscale(sx,sy,sz)
-				isx = math.abs(sx) < epsilon and 1 or 1/sx
-				isy = math.abs(sy) < epsilon and 1 or 1/sy
-				isz = math.abs(sz) < epsilon and 1 or 1/sz
-			end
-
-			-- TODO angle ...
-
-			local size = o.size
-			if size then
-				b.min:set(0,0,0)
-				b.max:set(readvec(size))
-				drawBox(app, b, color)
-			else
-				drawPlus3D(app, 0,0,0, .5*isx, .5*isy, .5*isz, color)
-
-				local bbox = o.bbox
-				if bbox then
-					local min = bbox.min or bbox[1]
-					local max = bbox.max or bbox[2]
-					if min and max then
-						local mx, my, mz = readvec(min)
-						local nx, ny, nz = readvec(max)
-						b.min.x, b.min.y, b.min.z = mx, my, mz
-						b.max.x, b.max.y, b.max.z = nx, ny, ny
-						drawBox(app, b, color)
-					end
+				-- draw object here
+				if o.pos then
+					app:mattrans(readvec(o.pos))
 				end
-			end
+				local isx,isy,isz = 1,1,1
+				if o.scale then
+					local sx,sy,sz = readvec(o.scale)
+					app:matscale(sx,sy,sz)
+					isx = math.abs(sx) < epsilon and 1 or 1/sx
+					isy = math.abs(sy) < epsilon and 1 or 1/sy
+					isz = math.abs(sz) < epsilon and 1 or 1/sz
+				end
 
-			if editorDrawObject
-			--or o.class
-			then
-				local success, result = xpcall(editorDrawObject, nil, o, self.objectList)
-				if not success then
-					-- TODO just display it somewhere ...
-					print(result)
-				elseif not result then
-					-- return true to skip this
-					local pushPal
-					if o.palette then
-						pushPal = app.ram.paletteBlobIndex
-						app.ram.paletteBlobIndex = o.palette
-					end
+				-- TODO angle ...
 
-					if o.voxelmap then
-						app:drawVoxelMap(o.voxelmap, o.sheet, o.paletteOffset)
-					end
+				local size = o.size
+				if size then
+					b.min:set(0,0,0)
+					b.max:set(readvec(size))
+					drawBox(app, b, color)
+				else
+					drawPlus3D(app, 0,0,0, .5*isx, .5*isy, .5*isz, color)
 
-					if pushPal then
-						app.ram.paletteBlobIndex = pushPal
+					local bbox = o.bbox
+					if bbox then
+						local min = bbox.min or bbox[1]
+						local max = bbox.max or bbox[2]
+						if min and max then
+							local mx, my, mz = readvec(min)
+							local nx, ny, nz = readvec(max)
+							b.min.x, b.min.y, b.min.z = mx, my, mz
+							b.max.x, b.max.y, b.max.z = nx, ny, ny
+							drawBox(app, b, color)
+						end
 					end
 				end
 
-				--[[[
-				if o.class then
-					app:matscale(-1/8, -1/8, 1/8)
-					-- now draw a classname? maybe?
-					-- billboard rotate?
-					-- (same as drawVoxel)
-					local v = ram.viewMat
-					local v0, v1, v2  = v.ptr[0], v.ptr[1], v.ptr[ 2]
-					local v4, v5, v6  = v.ptr[4], v.ptr[5], v.ptr[ 6]
-					local v8, v9, v10 = v.ptr[8], v.ptr[9], v.ptr[10]
+				if editorDrawObject
+				--or o.class
+				then
+					local success, result = xpcall(editorDrawObject, nil, o, self.objectList)
+					if not success then
+						-- TODO just display it somewhere ...
+						print(result)
+					elseif not result then
+						-- return true to skip this
+						local pushPal
+						if o.palette then
+							pushPal = app.ram.paletteBlobIndex
+							app.ram.paletteBlobIndex = o.palette
+						end
 
-					-- normalize rows
-					local ilvx = 1 / math.sqrt(v0 * v0 + v4 * v4 + v8  * v8 )
-					local ilvy = 1 / math.sqrt(v1 * v1 + v5 * v5 + v9  * v9 )
-					local ilvz = 1 / math.sqrt(v2 * v2 + v6 * v6 + v10 * v10)
+						if o.voxelmap then
+							app:drawVoxelMap(o.voxelmap, o.sheet, o.paletteOffset)
+						end
 
-					-- multiply
-					local m = ram.modelMat
-					local m0, m1, m2  = m.ptr[0], m.ptr[1], m.ptr[ 2]
-					local m4, m5, m6  = m.ptr[4], m.ptr[5], m.ptr[ 6]
-					local m8, m9, m10 = m.ptr[8], m.ptr[9], m.ptr[10]
+						if pushPal then
+							app.ram.paletteBlobIndex = pushPal
+						end
+					end
 
-					-- x axis
-					m.ptr[0] = (v0 * m0 + v4 * m4 + v8  * m8) * ilvx
-					m.ptr[4] = (v1 * m0 + v5 * m4 + v9  * m8) * ilvy
-					m.ptr[8] = (v2 * m0 + v6 * m4 + v10 * m8) * ilvz
+					--[[[
+					if o.class then
+						app:matscale(-1/8, -1/8, 1/8)
+						-- now draw a classname? maybe?
+						-- billboard rotate?
+						-- (same as drawVoxel)
+						local v = ram.viewMat
+						local v0, v1, v2  = v.ptr[0], v.ptr[1], v.ptr[ 2]
+						local v4, v5, v6  = v.ptr[4], v.ptr[5], v.ptr[ 6]
+						local v8, v9, v10 = v.ptr[8], v.ptr[9], v.ptr[10]
 
-					-- y axis
-					m.ptr[1] = (v0 * m1 + v4 * m5 + v8  * m9) * ilvx
-					m.ptr[5] = (v1 * m1 + v5 * m5 + v9  * m9) * ilvy
-					m.ptr[9] = (v2 * m1 + v6 * m5 + v10 * m9) * ilvz
+						-- normalize rows
+						local ilvx = 1 / math.sqrt(v0 * v0 + v4 * v4 + v8  * v8 )
+						local ilvy = 1 / math.sqrt(v1 * v1 + v5 * v5 + v9  * v9 )
+						local ilvz = 1 / math.sqrt(v2 * v2 + v6 * v6 + v10 * v10)
 
-					-- z axis
-					m.ptr[ 2] = (v0 * m2 + v4 * m6 + v8  * m10) * ilvx
-					m.ptr[ 6] = (v1 * m2 + v5 * m6 + v9  * m10) * ilvy
-					m.ptr[10] = (v2 * m2 + v6 * m6 + v10 * m10) * ilvz
+						-- multiply
+						local m = ram.modelMat
+						local m0, m1, m2  = m.ptr[0], m.ptr[1], m.ptr[ 2]
+						local m4, m5, m6  = m.ptr[4], m.ptr[5], m.ptr[ 6]
+						local m8, m9, m10 = m.ptr[8], m.ptr[9], m.ptr[10]
 
-					app:drawMenuText(tostring(o.class))
+						-- x axis
+						m.ptr[0] = (v0 * m0 + v4 * m4 + v8  * m8) * ilvx
+						m.ptr[4] = (v1 * m0 + v5 * m4 + v9  * m8) * ilvy
+						m.ptr[8] = (v2 * m0 + v6 * m4 + v10 * m8) * ilvz
+
+						-- y axis
+						m.ptr[1] = (v0 * m1 + v4 * m5 + v8  * m9) * ilvx
+						m.ptr[5] = (v1 * m1 + v5 * m5 + v9  * m9) * ilvy
+						m.ptr[9] = (v2 * m1 + v6 * m5 + v10 * m9) * ilvz
+
+						-- z axis
+						m.ptr[ 2] = (v0 * m2 + v4 * m6 + v8  * m10) * ilvx
+						m.ptr[ 6] = (v1 * m2 + v5 * m6 + v9  * m10) * ilvy
+						m.ptr[10] = (v2 * m2 + v6 * m6 + v10 * m10) * ilvz
+
+						app:drawMenuText(tostring(o.class))
+					end
+					--]]
+
 				end
-				--]]
 
+				ffi.copy(ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
+				app:onModelMatChange()
 			end
-
-			ffi.copy(ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
-			app:onModelMatChange()
 		end
 
 		if (
