@@ -93,6 +93,12 @@ RGB332 uses dithering when converting from the 5551 palette entries.  It could s
 
 I've included a free/hidden depth buffer (like TIC-80 does), so you get free z-sorting.  It clears upon `cls()`.
 
+At some point I flipped the framebuffer address space and just left it.
+So address 0 is in the lower-left corner.
+Meh.
+
+Meh.
+
 ## Blobs
 
 Carts are formed by a collection of binary blobs.

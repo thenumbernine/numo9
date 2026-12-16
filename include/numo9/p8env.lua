@@ -261,8 +261,15 @@ pico8 y 0..128 (bits 6..12) will be 0..256 (bits 8..14) for me
 	elseif addr>=0x6000 and addr<0x8000 then
 		addr-=0x6000
 		local x=(addr&0x3f)<<1		-- lo 6 bits=x coord, to be shifted << 1
+		--[[ without flipped framebuffer
 		local yhi=(addr&0x1fc0)<<2	-- next 7 bits=y coord, to be shifted << 8
 		addr=x|yhi
+		--]]
+		-- [[ with flipped framebuffer
+		local yhi=(addr>>5)&0xfe
+		yhi = 255 - yhi
+		addr=x|yhi
+		--]]
 		local value=peekw(framebufferAddr+addr)
 		return (value&0x000f)|((value&0x0f00)>>4)
 	end
@@ -300,8 +307,15 @@ p8poke=|addr,value,...|do
 		-- only valid for 8bpp-indexed video mode
 		addr-=0x6000
 		local x=(addr&0x3f)<<1		-- x coord
+		--[[ without flipped framebuffer
 		local yhi=(addr&0x1fc0)<<2	-- y coord << 8
 		addr=x|yhi
+		--]]
+		-- [[ with flipped framebuffer
+		local yhi=(addr>>5)&0xfe
+		yhi = 255 - yhi
+		addr=x|yhi
+		--]]
 		pokew(framebufferAddr+addr,(value&0xf)|((value&0xf0)<<4))
 	else
 trace(('TODO poke $%x $%x'):format(addr, value))

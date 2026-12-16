@@ -1518,14 +1518,17 @@ assert.eq(#musicSfxs[1].notes, 34)	-- all always have 32, then i added one with 
 		line = line:gsub('\\^', '')--ctrl-carat')
 		line = line:gsub('\\#', '')--esc-hash')
 
-		for k,v in pairs{
+		-- order matters, idk which order, but i was sometimes seeing the unicode replaced with garbage
+		local t = {
 			['\139'] = 0,	-- ⬅️
 			['\145'] = 1,	-- ➡️
 			['\148'] = 2,	-- ⬆️
 			['\131'] = 3,	-- ⬇️
 			['\142'] = 4,	-- 🅾️
 			['\151'] = 5,	-- ❎
-		} do
+		}
+		for _,k in ipairs(table.keys(t)) do
+			local v = t[k]
 			--[[ why isn't this working? Lua doesn't like unicode in their patterns?
 			line = line:gsub('btn('..k..')', 'btn('..v..')')
 			line = line:gsub('btnp('..k..')', 'btnp('..v..')')
