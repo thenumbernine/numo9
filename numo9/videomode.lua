@@ -391,8 +391,8 @@ function VideoMode:buildFramebuffers()
 				width = width,
 				height = height,
 				wrap = {
-					s = gl.GL_REPEAT,
-					t = gl.GL_REPEAT,
+					s = gl.GL_CLAMP_TO_EDGE,
+					t = gl.GL_CLAMP_TO_EDGE,
 				},
 				magFilter = gl.GL_NEAREST,
 				minFilter = gl.GL_NEAREST,
@@ -419,6 +419,10 @@ function VideoMode:buildFramebuffers()
 				glformat = formatInfo.format,
 				gltype = gltype,
 				ctype = assert.index(GLTypes.ctypeForGLType, gltype),
+				wrap = {
+					s = gl.GL_CLAMP_TO_EDGE,
+					t = gl.GL_CLAMP_TO_EDGE,
+				},
 				magFilter = gl.GL_NEAREST,
 				minFilter = gl.GL_NEAREST,
 			}
