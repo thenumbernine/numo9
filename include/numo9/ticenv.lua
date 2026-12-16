@@ -170,8 +170,7 @@ ticbit={
 	bnot=|a|~(a or 0),
 	lshift=|a,b|((a or 0)<<(b or 0)),
 	rshift=|a,b|((a or 0)>>(b or 0)),
-	--arshift=|a,b|((a or 0)>>>(b or 0)),	-- langfix bug...
-	arshift=|a,b|bit.arshift(a or 0,b or 0),
+	arshift=|a,b|((a or 0)>>>(b or 0)),	-- langfix bug...
 	rol=|a,b|bit.rol(a or 0,b or 0),
 	ror=|a,b|bit.ror(a or 0,b or 0),
 }

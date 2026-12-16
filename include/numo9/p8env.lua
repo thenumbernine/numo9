@@ -16,6 +16,10 @@ assert.ge(blobsize'persist', 256)
 spriteFlagDataAddr = blobaddr('data', 1)
 assert.eq(blobsize('data', 1), 256)
 
+-- technically ... if pico8 is fixed 32bpp ... then I should be floor(x*2^16) to both args before performing ops, then x/2^16 back afterwards.
+bitfrom=|x|math.floor((x or 0)*2^16+.5)
+bitto=|x|((x or 0)/2^16)	-- don't re-offset.  leave 0 at 0.
+
 mode(1)	-- set to 8bpp-indexed framebuffer
 p8ton9btnmap={[0]=2,0,3,1,7,5}
 p8color=6
@@ -32,6 +36,8 @@ p8_camera=|x,y|do
 	if not x then
 		camx,camy=0,0
 	else
+		x=math.floor(x or 0)
+		y=math.floor(y or 0)
 		mattrans(-x,-y)
 		camx,camy=x,y
 	end
@@ -41,12 +47,12 @@ assert(not rel, 'TODO')
 	if not x then
 		clip(0,0,255,255)
 	else
-		x=math.floor(x)
-		y=math.floor(y)
+		x=math.floor(x or 0)
+		y=math.floor(y or 0)
 		if x<0 then w+=x x=0 end
 		if y<0 then h+=y y=0 end
-		w=math.min(math.floor(w),128)
-		h=math.min(math.floor(h),128)
+		w=math.min(math.floor(w or 0),128)
+		h=math.min(math.floor(h or 0),128)
 		clip(x<<1,y<<1,(w<<1)-1,(h<<1)-1)
 	end
 end
@@ -322,22 +328,6 @@ trace(('TODO poke $%x $%x'):format(addr, value))
 	end
 end
 
---[[ TODO technically ... if pico8 is fixed 32bpp ... then I should be floor(x*2^16) to both args before performing ops, then x/2^16 back afterwards.
-p8bit={
-	band=|a,b|((a or 0)&(b or 0)),
-	bor=|a,b|((a or 0)|(b or 0)),
-	bxor=|a,b|((a or 0)~(b or 0)),
-	bnot=|a|~(a or 0),
-	shl=|a,b|((a or 0)<<(b or 0)),
-	shr=|a,b|((a or 0)>>(b or 0)),
-	lshr=|a,b|((a or 0)>>>(b or 0)),
-	rotl=|a,b|bit.rol(a or 0,b or 0),
-	rotr=|a,b|bit.ror(a or 0,b or 0),
-}
---]]
--- [[
-bitfrom=|x|math.floor((x or 0)*2^16+.5)
-bitto=|x|((x or 0)/2^16)	-- don't re-offset.  leave 0 at 0.
 p8bit={
 	band=|a,b|bitto(bitfrom(a)&bitfrom(b)),
 	bor=|a,b|bitto(bitfrom(a)|bitfrom(b)),
@@ -345,12 +335,10 @@ p8bit={
 	bnot=|a|bitto(~bitfrom(a)),
 	shl=|a,b|bitto(bitfrom(a)<<bitfrom(b)),
 	shr=|a,b|bitto(bitfrom(a)>>bitfrom(b)),
-	--lshr=|a,b|bitto(bitfrom(a)>>>bitfrom(b)),	-- langfix bug...
-	lshr=|a,b|bitto(bit.arshift(bitfrom(a),bitfrom(b))),
+	lshr=|a,b|bitto(bitfrom(a)>>>bitfrom(b)),	-- langfix bug...
 	rotl=|a,b|bitto(bit.rol(bitfrom(a),bitfrom(b))),
 	rotr=|a,b|bitto(bit.ror(bitfrom(a),bitfrom(b))),
 }
---]]
 
 return {
 	getfenv=getfenv,	-- for code that uses _ENV...
@@ -386,7 +374,11 @@ return {
 		if b==nil then return a end
 		return math.max(a,b)
 	end,
+	-- is this just clamp? it's a generalized clamp...
 	mid=|a,b,c|do
+		a=a or 0
+		b=b or 0
+		c=c or 0
 		if b<a then a,b=b,a end
 		if c<b then
 			b,c=c,b
@@ -394,8 +386,8 @@ return {
 		end
 		return b
 	end,
-	flr=math.floor,
-	ceil=math.ceil,
+	flr=|x|math.floor(x or 0),
+	ceil=|x|math.ceil(x or 0),
 	cos=|x|math.cos(x*2*math.pi),
 	sin=|x|-math.sin(x*2*math.pi),
 	atan2=|x,y|math.atan2(-y,x)/(2*math.pi),
@@ -474,16 +466,18 @@ return {
 	clip=p8_clip,
 	camera=p8_camera,
 	pset=|x,y,c|do
+		x=math.floor(x or 0) - camx
+		y=math.floor(y or 0) - camy
 		local c, p = getColorAndPat(c)
 		fillp(p)
 		rect(x,y,1,1,c)
 		fillp(0)
 	end,
 	pget=|x,y|do
-		-- is pget affected by camera() ?
-		-- is pset " " " ?
-		x=math.floor(x) - camx
-		y=math.floor(y) - camy
+		-- is pget affected by camera() ? yes
+		-- is pset " " " ? yes
+		x=math.floor(x or 0) - camx
+		y=math.floor(y or 0) - camy
 		return (x<0 or x>=128 or y<0 or y>=128) and 0 or pget(x,y)
 	end,
 	sset=|x,y,c|do
@@ -556,7 +550,7 @@ return {
 		y1=math.floor(y1)
 		local c, p = getColorAndPat(c)
 		fillp(p)
-		line(x0,y0,x1,y1,c)
+		line(x0,y0,x1,y1,c,2)
 		fillp(0)
 		lastlinex,lastliney=x1,y1
 	end,
@@ -682,7 +676,6 @@ return {
 		tileH=math.floor(tileH or 1)
 		screenX=math.ceil(screenX or 0)
 		screenY=math.ceil(screenY or 0)
-
 -- [=[ this would be faster to run, but my tilemap() routine doesn't skip tile index=0 like pico8's does
 -- but wait, now that I started writing blank to tile index 0 in the converted cartridge ...
 		if not layers and not p8PalChanged then
@@ -701,11 +694,10 @@ return {
 		-- this drops the fps from 5000 down to 30 ... smh
 		-- then I add some bounds testing and it goes back up to 3000
 
-		local camScreenX=math.floor(screenX-camx)
-		local camScreenY=math.floor(screenY-camy)
-
+		local camScreenX=screenX-math.floor(camx)
+		local camScreenY=screenY-math.floor(camy)
 		if camScreenX+8<0 then
-			local shift=(-8-camScreenX)>>3
+			local shift=(-8-camScreenX)>>>3
 --DEBUG:assert.ge(shift,0)
 			screenX+=shift<<3
 			camScreenX+=shift<<3
@@ -713,7 +705,7 @@ return {
 			tileW-=shift
 		end
 		if camScreenY+8<0 then
-			local shift=(-8-camScreenY)>>3
+			local shift=(-8-camScreenY)>>>3
 --DEBUG:assert.ge(shift,0)
 			screenY+=shift<<3
 			camScreenY+=shift<<3
@@ -721,13 +713,13 @@ return {
 			tileH-=shift
 		end
 
-		if camScreenX+(tileW<<3) > 128 then
-			local shift=(camScreenX+(tileW<<3) - 128)>>3
+		if camScreenX+(tileW<<3) >= 128 then
+			local shift=(camScreenX+(tileW<<3) - 128)>>>3
 --DEBUG:assert.ge(shift,0)
 			tileW-=shift
 		end
-		if camScreenY+(tileH<<3) > 128 then
-			local shift=(camScreenY+(tileH<<3) - 128)>>3
+		if camScreenY+(tileH<<3) >= 128 then
+			local shift=(camScreenY+(tileH<<3) - 128)>>>3
 --DEBUG:assert.ge(shift,0)
 			tileH-=shift
 		end
@@ -736,15 +728,17 @@ return {
 			local shift=-tileX
 			tileX=0
 			tileW-=shift
-			screenX+=shift>>3
+			screenX+=shift>>>3
 		end
 		if tileY<0 then
 			local shift=-tileY
 			tileY=0
 			tileH-=shift
-			screenY-=shift>>3
+			screenY-=shift>>>3
 		end
-		if tileW<=0 or tileH<=0 then return end
+		if tileW<=0 or tileH<=0 then
+			return
+		end
 		if tileW>127-tileX then tileW=127-tileX end
 		if tileH>127-tileY then tileH=127-tileY end
 
