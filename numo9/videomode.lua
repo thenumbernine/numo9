@@ -653,6 +653,7 @@ layout(location=0) out float fragLum;
 uniform <?=videoMode.calcSSAOPP:cur():getGLSLSamplerType()?> calcSSAOTex;
 uniform vec2 ofs;
 
+// matrix{9}:lambda(|i| math.exp(-((i-5)/2.45)^2)) -> (|m|m/m:sum()) then use [range(5,9)]
 const float weights[5] = float[](
 	0.227027,
 	0.1945946,
