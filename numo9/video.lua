@@ -4053,6 +4053,28 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 				sceneObj.uniforms.ssaoInfluence = ram.ssaoInfluence
 				sceneObj.uniforms.debugDraw = self.lightDebugDraw	-- new debug var
 				sceneObj:draw()
+
+				-- [[
+				local ssaoBlurObj = videoMode.ssaoBlurObj
+				calcSSAOPP:swap()
+				calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
+
+
+				ssaoBlurObj.texs[1] = calcSSAOPP:prev()
+				ssaoBlurObj.uniforms.ofs[1] = 1/ssaoTexWidth
+				ssaoBlurObj.uniforms.ofs[2] = 0
+				ssaoBlurObj:draw()
+
+				calcSSAOPP:swap()
+				calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
+
+				ssaoBlurObj.texs[1] = calcSSAOPP:prev()
+				ssaoBlurObj.uniforms.ofs[1] = 0
+				ssaoBlurObj.uniforms.ofs[2] = 1/ssaoTexHeight
+				ssaoBlurObj:draw()
+
+				-- now :cur() has the most recent version
+				--]]
 			else
 			-- if it's not set then do we not apply it?
 			-- use a blank texture for the lookup?

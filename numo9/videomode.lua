@@ -520,7 +520,7 @@ uniform int debugDraw;
 const float ssaoSampleTCScale = 18.;	// ? meh
 
 // these are the random vectors inside a unit hemisphere facing z+
-#define ssaoNumSamples 8
+#define ssaoNumSamples 16
 const vec3[ssaoNumSamples] ssaoRandomVectors = vec3[ssaoNumSamples](
 	vec3(0.58841258486248, 0.39770493127433, 0.18020748345621),
 	vec3(-0.055272473410801, 0.35800974374131, 0.15028358974804),
@@ -530,8 +530,8 @@ const vec3[ssaoNumSamples] ssaoRandomVectors = vec3[ssaoNumSamples](
 	vec3(0.37855701974814, 0.013090583813782, 0.71111037617741),
 	vec3(0.53098955685005, 0.39114666484126, 0.29796836757796),
 	vec3(-0.27445479803038, 0.28177659836742, 0.89415105823562)
-#if 0
-	vec3(0.030042725676812, 0.3941820959086, 0.099681999794761),
+#if 1
+	,vec3(0.030042725676812, 0.3941820959086, 0.099681999794761),
 	vec3(-0.60144625790746, 0.6112734005649, 0.3676468627808),
 	vec3(0.72396342749209, 0.35994756762253, 0.30828171680103),
 	vec3(-0.8082345863749, 0.13633528834184, 0.32199773139527),
@@ -626,8 +626,78 @@ void main() {
 		},
 		geometry = app.quadGeom,
 	}
-	--]]
 
+	self.ssaoBlurObj = GLSceneObject{
+		program = {
+			rowMajor = false,	-- dafult to col-major glUniformMatrix's
+			version = app.glslVersion,
+			precision = 'best',
+			-- same as lots of other blits
+			vertexCode = [[
+layout(location=0) in vec2 vertex;
+out vec2 tcv;
+void main() {
+	tcv = vertex;
+	gl_Position = vec4(vertex.xy * 2. - 1., 0., 1.);
+}
+]],
+			fragmentCode = template([[
+precision highp sampler2D;
+precision highp isampler2D;
+precision highp usampler2D;	// needed by #version 300 es
+
+in vec2 tcv;
+
+layout(location=0) out float fragLum;
+
+uniform <?=videoMode.calcSSAOPP:cur():getGLSLSamplerType()?> calcSSAOTex;
+uniform vec2 ofs;
+
+const float weights[5] = float[](
+	0.227027,
+	0.1945946,
+	0.1216216,
+	0.054054,
+	0.016216
+);
+
+void main() {
+    //float depthC = texture(ssaoDepthTex, tcv).r;
+    float lum = texture(calcSSAOTex, tcv).r * weights[0];
+    float sum = weights[0];
+
+    for (int i = 1; i < 5; i++) {
+        vec2 ofs_i = ofs * float(i);
+        float weight = weights[i];
+
+        vec2 tcR = tcv + ofs_i;
+        //float depthR = texture(ssaoDepthTex, tcR).r;
+		// why exp(abs(dz)) ? why not exp(dz^2)?
+		//* exp(-abs(depthC - depthPos) * u_depthSharpness);
+        lum += texture(calcSSAOTex, tcR).r * weight;
+        sum += weight;
+
+        vec2 tcL = tcv - ofs_i;
+        //float depthL = texture(ssaoDepthTex, tcL).r;
+		//* exp(-abs(depthC - depthL) * u_depthSharpness);
+        lum += texture(calcSSAOTex, tcL).r * weight;
+        sum += weight;
+    }
+
+    fragLum = lum / sum;
+}
+]],			{
+				videoMode = self,
+			}),
+			uniforms = {
+				calcSSAOTex = 0,
+			},
+		},
+		uniforms = {
+			ofs = {1, 0},	-- set this to {dx, 0} or {0, dy}
+		},
+		geometry = app.quadGeom,
+	}
 
 	-- deferred lighting framebuffer,
 	-- save the light-calc stuff here too
