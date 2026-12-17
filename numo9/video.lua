@@ -4015,33 +4015,32 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 			-- this is all a copy of calcLightBlitObj belwo
 
 			-- TODO what about resizing hdrTex, dofTex, etc?
-			local calcSSAOTex = videoMode.calcSSAOTex
+			local calcSSAOPP = videoMode.calcSSAOPP
+			local calcSSAOPP_fbo = calcSSAOPP.fbo
 			local ssaoTexWidth = math.max(math.ceil(.5 * videoMode.width), 512)
 			local ssaoTexHeight = math.max(math.ceil(.5 * videoMode.height), 512)
 			-- only for native res video mode ...shouldn't this happen in the :resize() callback?
-			if ssaoTexWidth ~= calcSSAOTex.fbo.width
-			or ssaoTexHeight ~= calcSSAOTex.fbo.height
+			if ssaoTexWidth ~= calcSSAOPP_fbo.width
+			or ssaoTexHeight ~= calcSSAOPP_fbo.height
 			then
-				local tex = calcSSAOTex.hist[1]
-				tex.width = ssaoTexWidth
-				tex.height = ssaoTexHeight
-				calcSSAOTex.fbo.width = ssaoTexWidth
-				calcSSAOTex.fbo.height = ssaoTexHeight
-				calcSSAOTex.width = ssaoTexWidth
-				calcSSAOTex.height = ssaoTexHeight
-				tex:bind()
-				tex:create()
-				tex:unbind()
+				calcSSAOPP_fbo.width = ssaoTexWidth
+				calcSSAOPP_fbo.height = ssaoTexHeight
+				calcSSAOPP.width = ssaoTexWidth
+				calcSSAOPP.height = ssaoTexHeight
+				for _,tex in ipairs(calcSSAOPP.hist) do
+					tex.width = ssaoTexWidth
+					tex.height = ssaoTexHeight
+					tex:bind():create():unbind()
+				end
 			end
 
-			calcSSAOTex:swap()
-			calcSSAOTex.fbo
+			calcSSAOPP:swap()
+			calcSSAOPP_fbo
 				:bind()
-				:setColorAttachmentTex2D(calcSSAOTex:cur().id)
+				:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
 
-			gl.glViewport(0, 0, calcSSAOTex.width, calcSSAOTex.height)
+			gl.glViewport(0, 0, calcSSAOPP.width, calcSSAOPP.height)
 			if 0 ~= ram.HD2DFlags & ffi.C.HD2DFlags_useSSAO then
-
 				local sceneObj = videoMode.calcSSAOBlitObj
 				sceneObj.texs[1] = videoMode.framebufferNormalTex
 				sceneObj.texs[2] = videoMode.framebufferPosTex
@@ -4061,30 +4060,30 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 				gl.glClear(gl.GL_COLOR_BUFFER_BIT)
 			end
 
-			calcSSAOTex.fbo:unbind()
+			calcSSAOPP_fbo:unbind()
 		end
 
 		-- TODO what about resizing hdrTex, dofTex, etc?
-		local calcLightTex = videoMode.calcLightTex
+		local calcLightPP = videoMode.calcLightPP
+		local calcLightPP_fbo = calcLightPP.fbo
 		-- only for native res video mode ...shouldn't this happen in the :resize() callback?
-		if videoMode.width ~= calcLightTex.fbo.width
-		or videoMode.height ~= calcLightTex.fbo.height
+		if videoMode.width ~= calcLightPP_fbo.width
+		or videoMode.height ~= calcLightPP_fbo.height
 		then
-			calcLightTex.hist[1].width = videoMode.width
-			calcLightTex.hist[1].height = videoMode.height
-			calcLightTex.fbo.width = videoMode.width
-			calcLightTex.fbo.height = videoMode.height
-			calcLightTex.width = videoMode.width
-			calcLightTex.height = videoMode.height
-			calcLightTex.hist[1]:bind():create():unbind()
+			calcLightPP.hist[1].width = videoMode.width
+			calcLightPP.hist[1].height = videoMode.height
+			calcLightPP_fbo.width = videoMode.width
+			calcLightPP_fbo.height = videoMode.height
+			calcLightPP.width = videoMode.width
+			calcLightPP.height = videoMode.height
+			calcLightPP.hist[1]:bind():create():unbind()
 		end
 
-		calcLightTex:swap()
-		calcLightTex.fbo
+		calcLightPP:swap()
+		calcLightPP_fbo
 			:bind()
-			:setColorAttachmentTex2D(calcLightTex:cur().id)
 
-		gl.glViewport(0, 0, calcLightTex.width, calcLightTex.height)
+		gl.glViewport(0, 0, calcLightPP.width, calcLightPP.height)
 		-- but there's no need to clear it so long as all geometry gets rendered with the 'HD2DFlags' set to zero
 		-- then in the light combine pass it wont combine
 
@@ -4093,15 +4092,14 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		-- that means I just broke menu lighting *again*...
 		--if not self.activeMenu then
 		-- how to get around lighting
-		-- I can always just not apply the calcLightTex if we're in light mode
+		-- I can always just not apply the calcLightPP if we're in light mode
 		-- or I can make sure that the menu render calcs always set the to false
 
 		local sceneObj = videoMode.calcLightBlitObj
 		sceneObj.texs[1] = videoMode.framebufferNormalTex
 		sceneObj.texs[2] = videoMode.framebufferPosTex
-		-- these dont change:
-		sceneObj.texs[3] = self.lightDepthTex
-		sceneObj.texs[4] = videoMode.calcSSAOTex:cur()	-- only has 1 entry
+		--sceneObj.texs[3] = self.lightDepthTex	-- doesn't change
+		sceneObj.texs[4] = videoMode.calcSSAOPP:cur()
 
 --DEBUG(lighting):print('drawing lighting')
 --DEBUG(lighting):print('lighting drawView\n'..self.drawViewMatForLighting)
@@ -4124,16 +4122,13 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		-- update the frag uniform block ...
 		local fragUniCPU = videoMode.fragUniCPU
 
+		ffi.copy(fragUniCPU.lightAmbientColor.s, ram.lightAmbientColor, ffi.sizeof(vec3f))
+		fragUniCPU.numLights = ram.numLights
+
 		self.drawViewInvMat:inv4x4(self.drawViewMatForLighting)
 		ffi.copy(fragUniCPU.drawViewPos.s, self.drawViewInvMat.ptr + 12, ffi.sizeof(vec3f))
 
-		ffi.copy(fragUniCPU.drawViewMat.s, self.drawViewMatForLighting, ffi.sizeof(vec4x4fcol))
-		ffi.copy(fragUniCPU.drawProjMat.s, self.drawProjMatForLighting, ffi.sizeof(vec4x4fcol))
-
-		fragUniCPU.numLights = ram.numLights
 		fragUniCPU.debugDraw = self.lightDebugDraw	-- new debug var
-
-		ffi.copy(fragUniCPU.lightAmbientColor.s, ram.lightAmbientColor, ffi.sizeof(vec3f))
 
 --DEBUG:print('applying lights #', math.min(maxLights, ram.numLights))
 		for i=0,math.min(maxLights, ram.numLights)-1 do
@@ -4187,10 +4182,10 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		end
 	--]]
 
-		calcLightTex.fbo:unbind()
+		calcLightPP_fbo:unbind()
 
 --[[ nahhh
-		calcLightTex:cur():bind()
+		calcLightPP:cur():bind()
 			:generateMipmap()
 --]]
 
@@ -4207,7 +4202,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		local sceneObj = videoMode.blitScreenApplyLightObj
 		sceneObj.texs[1] = finalRGBTex
 		sceneObj.texs[2] = videoMode.framebufferPosTex
-		sceneObj.texs[3] = videoMode.calcLightTex:cur()
+		sceneObj.texs[3] = calcLightPP:cur()
 
 		local view = self.blitScreenView
 		view.mvProjMat:setOrtho(0,1,0,1,-1,1)
@@ -4381,11 +4376,11 @@ gl.glDepthMask(gl.GL_TRUE)
 
 -- [[
 	-- clear light tex (since it's already in the dest color buf)
-	videoMode.calcLightTex.fbo
+	videoMode.calcLightPP.fbo
 		:bind()
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_DEPTH_BUFFER_BIT | gl.GL_COLOR_BUFFER_BIT)
-	videoMode.calcLightTex.fbo
+	videoMode.calcLightPP.fbo
 		:unbind()
 --]]
 

@@ -62,8 +62,8 @@ input:
 shader:
 	- applies SSAO where `HD2DFlags_useSSAO` is set
 output:
-	- videoMode.calcSSAOTex.fbo
-		- color0: videoMode.calcSSAOTex:cur() GL_RGBA32F for light color scale
+	- videoMode.calcSSAOPP.fbo
+		- color0: videoMode.calcSSAOPP:cur() GL_RGBA32F for light color scale
 
 if the following HD2D flags are set...
 (I think I'll only run this if any of those flags are set when `flushHD2D` is called or end-of-frame is reached.)
@@ -78,14 +78,14 @@ input:
 		- 0: videoMode.framebufferNormalTex -> worldNormal
 		- 1: videoMode.framebufferPosTex -> worldCoordAndClipDepth
 		- 3: app.lightDepthTex
-		- 4: calcSSAOTex:cur()
+		- 4: calcSSAOPP:cur()
 shader:
 	- applies light where `HD2DFlags_lightingApplyToSurface` is set on `worldNormal.w`
 	- `HD2DFlags_calcFromLightMap` flag = occlude shadows
 	- `HD2DFlags_calcFromLights` flag = accum light amb diff spec
 output:
-	- videoMode.calcLightTex.fbo
-		- color0: videoMode.calcLightTex:cur() GL_RGBA32F for light color scale
+	- videoMode.calcLightPP.fbo
+		- color0: videoMode.calcLightPP:cur() GL_RGBA32F for light color scale
 
 combine color & lighting when lighting is used
 input:
@@ -94,7 +94,7 @@ input:
 	- textures:
 		- 0: videoMode.framebufferRAM.tex (TODO replace with prevTex = rgbaTempTex)
 		- 1: videoMode.framebufferPosTex,
-		- 2: videoMode.calcLightTex:cur()
+		- 2: videoMode.calcLightPP:cur()
 		- 3: (indexed only): app.blobs.palette[1+app.ram.paletteBlobIndex].ramgpu.tex
 output:
 	- videoMode.lightAndFBTex.fbo
@@ -210,18 +210,13 @@ typedef struct calcLightBlit_fragUni_t {
 
 	calcLightBlit_light_t lights[<?=maxLights?>];
 
-	vec4x4fcol drawViewMat;	// used by SSAO
-	vec4x4fcol drawProjMat;	// used by ...
-
-	vec4f lightAmbientColor;	// overall ambient level
-	vec3f drawViewPos;
-
 	// lighting variables in RAM:
-	float ssaoSampleRadius;// = 1.;	// this is in world coordinates, so it's gonna change per-game
-	float ssaoInfluence;// = 1.;	// 1 = 100% = you'll see black in fully-occluded points
+
+	vec3f lightAmbientColor;	// overall ambient level
 	int32_t numLights;
+
+	vec3f drawViewPos;
 	int debugDraw;
-	int padding;
 
 } calcLightBlit_fragUni_t;
 ]], {
@@ -466,8 +461,8 @@ function VideoMode:buildFramebuffers()
 	-- do SSAO separately so we can do it at a lower resolution than the rest of the light calcs
 	local ssaoTexWidth = math.max(math.ceil(.5 * self.width), 512)
 	local ssaoTexHeight = math.max(math.ceil(.5 * self.height), 512)
-	self.calcSSAOTex = GLPingPong{
-		numBuffers = 1,	-- just for the fbo + tex
+	self.calcSSAOPP = GLPingPong{
+		numBuffers = 2,	-- so I can do filter on it
 		width = ssaoTexWidth,
 		height = ssaoTexHeight,
 		internalFormat = gl.GL_R32F,
@@ -478,14 +473,15 @@ function VideoMode:buildFramebuffers()
 			t = gl.GL_REPEAT,
 		},
 	}
-	self.calcSSAOTex.fbo
+	self.calcSSAOPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.calcSSAOTex:cur().id)
-	gl.glViewport(0, 0, self.calcSSAOTex.width, self.calcSSAOTex.height)
+		:setColorAttachmentTex2D(self.calcSSAOPP.hist[1].id, 0)
+		:setColorAttachmentTex2D(self.calcSSAOPP.hist[2].id, 1)
+	gl.glViewport(0, 0, self.calcSSAOPP.width, self.calcSSAOPP.height)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.calcSSAOTex.fbo
+	self.calcSSAOPP.fbo
 		:unbind()
 
 	self.calcSSAOBlitObj = GLSceneObject{
@@ -509,7 +505,7 @@ precision highp usampler2D;	// needed by #version 300 es
 
 in vec2 tcv;
 
-layout(location=0) out vec4 fragLum;
+layout(location=0) out float fragLum;
 
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
@@ -558,7 +554,7 @@ void main() {
 		ffi.C.HD2DFlags_lightingApplyToSurface
 		| ffi.C.HD2DFlags_useSSAO
 	?>) {
-		fragLum = vec4(1., 1., 1., 1.);
+		fragLum = 1.;
 		return;
 	}
 
@@ -610,8 +606,7 @@ void main() {
 		}
 	}
 
-	float lum = 1. - ssaoInfluence * numOccluded / float(ssaoNumSamples);
-	fragLum = vec4(lum, lum, lum, 1.);
+	fragLum = 1. - ssaoInfluence * numOccluded / float(ssaoNumSamples);
 }
 ]],			{
 				ffi = ffi,
@@ -643,13 +638,13 @@ void main() {
 	-- No it is not a good idea to blend it with past SSAO buffers, that makes ghosting and TV-static effects.
 	-- The best I found was just 1 texture, rendered with only its info, no blurring, no past iterations, no miplevels, no other resolutions.
 	-- and use it in the final pass.
-	-- so TODO you can replace calcLightTex with just a tex and a fbo.
+	-- so TODO you can replace calcLightPP with just a tex and a fbo.
 	-- but meh it does package the two into one class well.
 	--
 	-- downsample gbuffer into here for ssao calcs and use that tex to render to the final scene
 	-- TODO blending multiple buffers together doesn't seem to make that much of a difference
 	-- 	but it does cause ghosting and tearing at edges.  so..
-	self.calcLightTex = GLPingPong{
+	self.calcLightPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -663,16 +658,16 @@ void main() {
 	}
 	-- TODO put drawBuffers init in gl.pingpong ... when you dont provide a fbo?
 	--  or is it even needed for single-color-attachment fbos?
-	self.calcLightTex.fbo
+	self.calcLightPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.calcLightTex:cur().id)
+		:setColorAttachmentTex2D(self.calcLightPP:cur().id)
 	-- but there's no need to clear it so long as all geometry gets rendered with the 'HD2DFlags' set to zero
 	-- then in the light combine pass it wont combine
-	gl.glViewport(0, 0, self.calcLightTex.width, self.calcLightTex.height)
+	gl.glViewport(0, 0, self.calcLightPP.width, self.calcLightPP.height)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.calcLightTex.fbo
+	self.calcLightPP.fbo
 		:unbind()
 --]]
 
@@ -703,7 +698,7 @@ layout(location=0) out vec4 fragColor;
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
 uniform <?=app.lightDepthTex:getGLSLSamplerType()?> lightDepthTex;
-uniform <?=videoMode.calcSSAOTex:cur():getGLSLSamplerType()?> calcSSAOTex;
+uniform <?=videoMode.calcSSAOPP:cur():getGLSLSamplerType()?> calcSSAOTex;
 
 #define maxLights ]]..maxLights..[[
 
@@ -720,25 +715,20 @@ struct Light_t {
 	int enabled;
 };
 
-// spirv doesn't support binding, but I have only managed to get spirv to work with gl for compute, not frag or vert, so who cares about spirv.
+// spirv doesn't support binding,
+// but I have only managed to get spirv to work with gl for compute,
+// not frag or vert, so who cares about spirv.
 // webgl2 <-> gles3.0 does not as well
 layout(std140 /*, binding=0 */) uniform fragBlock {
-
 	Light_t lights[maxLights];
 
-	mat4 drawViewMat;	// used by SSAO
-	mat4 drawProjMat;	// used by ...
+	// lighting variables in RAM:
 
 	vec3 lightAmbientColor;	// overall ambient level
-	vec3 drawViewPos;
-
-	// lighting variables in RAM:
-	float ssaoSampleRadius;// = 1.;	// this is in world coordinates, so it's gonna change per-game
-	float ssaoInfluence;// = 1.;	// 1 = 100% = you'll see black in fully-occluded points
 	int numLights;
 
+	vec3 drawViewPos;
 	int debugDraw;
-	int padding;
 };	// fragBlock
 
 void main() {
@@ -939,7 +929,7 @@ if (debugDraw == 4) {	// debug show the first light buffer
 			assert(self.framebufferNormalTex),
 			assert(self.framebufferPosTex),
 			assert(app.lightDepthTex),
-			assert(self.calcSSAOTex:cur()),
+			assert(self.calcSSAOPP:cur()),
 		},
 		geometry = app.quadGeom,
 
@@ -1018,7 +1008,7 @@ layout(location=0) out vec4 fragColor;
 
 uniform <?=rgbTex:getGLSLSamplerType()?> framebufferTex;
 uniform <?=self.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
-uniform <?=self.calcLightTex:cur():getGLSLSamplerType()?> calcLightTex;
+uniform <?=self.calcLightPP:cur():getGLSLSamplerType()?> calcLightTex;
 
 uniform int debugDraw;
 
@@ -1054,7 +1044,7 @@ void main() {
 		texs = {
 			rgbTex,
 			self.framebufferPosTex,
-			assert(self.calcLightTex:cur()),
+			assert(self.calcLightPP:cur()),
 		},
 		geometry = app.quadGeom,
 		-- glUniform()'d every frame
@@ -1070,7 +1060,7 @@ void main() {
 	-- but now we ...
 	-- (1) need to input that into hdrTex
 	-- (2) can't use framebuffer cuz it doesnt have mipmapping or filterable textures
-	-- so we need a new texture here to combine calcLightTex:cur() + framebufferTex
+	-- so we need a new texture here to combine calcLightPP:cur() + framebufferTex
 	-- ... should I build it with calcLight stuff and combine once there and then with non-hdr just render that one in the final pass?
 	-- or would that be a waste / slow?
 	-- thinking about it .... yes it'd be a waste for non-HDR/DOF pathway.  why blow up the format to a float?
@@ -1106,7 +1096,7 @@ void main() {
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
 	self.lightAndFBTex.fbo
 		:unbind()
-	-- TODO blit here to combine calcLightTex and framebufferTex into lightAndFBTex
+	-- TODO blit here to combine calcLightPP and framebufferTex into lightAndFBTex
 	-- hmm, it is going to vary depending on video mode
 	-- can I just use blitScreenApplyLightObj? why not?
 --]=]
