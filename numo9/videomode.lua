@@ -35,30 +35,6 @@ output:
 
 in AppVideo:updateHD2DPass:
 
-if the following HD2D flags are set...
-	HD2DFlags_lightingApplyToSurface (per-fragment)
-	HD2DFlags_useSSAO (per-fragment)
-	HD2DFlags_calcFromLightMap (per-fragment), i.e. apply lightmap shadows
-	HD2DFlags_calcFromLights (per-fragment), i.e. accum light amb diff spec calcs
-... then apply lighting:
-I think I'll only run this if any of those flags are set when `flushHD2D` is called or end-of-frame is reached.
-input:
-	- sceneObj: videoMode.calcLightBlitObj
-		- geometry: app.quadGeom
-	- textures:
-		- 0: videoMode.framebufferNormalTex -> worldNormal
-		- 1: videoMode.framebufferPosTex -> worldCoordAndClipDepth
-		- 2: app.noiseTex, for SSAO (TODO somehow noise this / blur this / but dont get tearing on edges when camera moves somehow)
-		- 3: app.lightDepthTex
-shader:
-	- applies light where `HD2DFlags_lightingApplyToSurface` is set on `worldNormal.w`
-	- applies SSAO where `HD2DFlags_useSSAO` is set
-	- `HD2DFlags_calcFromLightMap` flag = occlude shadows
-	- `HD2DFlags_calcFromLights` flag = accum light amb diff spec
-output:
-	- videoMode.calcLightTex.fbo
-		- color0: videoMode.calcLightTex:cur() GL_RGBA32F for light color scale
-
 bakeRGBTex/bakeRGBBlitObj:
 videoMode.framebufferRAM.tex -> decode indexed mode or rgb332 into `rgbaTempTex` -> `prevTex`
 (not needed for RGB565, only for 8bppIndexed and RGB332)
@@ -68,6 +44,48 @@ input:
 output:
 	- videoMode.bakeRGBTex.fbo
 		- videoMode.bakeRGBTex:cur() -> prevTex
+
+if the following HD2D flags are set...
+	HD2DFlags_useSSAO (per-fragment)
+	HD2DFlags_lightingApplyToSurface (per-fragment)
+	(... should this be for dynamic lights or for SSAO lights?
+		... or a separate flag?)
+...then apply ssao lighting:
+input:
+	- sceneObj: videoMode.calcSSAOBlitObj
+		- geometry: app.quadGeom
+	- textures:
+		- 0: videoMode.framebufferNormalTex -> worldNormal
+		- 1: videoMode.framebufferPosTex -> worldCoordAndClipDepth
+		- 2: app.noiseTex, for SSAO (TODO somehow noise this / blur this / but dont get tearing on edges when camera moves somehow)
+		- 3: app.lightDepthTex
+shader:
+	- applies SSAO where `HD2DFlags_useSSAO` is set
+output:
+	- videoMode.calcSSAOTex.fbo
+		- color0: videoMode.calcSSAOTex:cur() GL_RGBA32F for light color scale
+
+if the following HD2D flags are set...
+(I think I'll only run this if any of those flags are set when `flushHD2D` is called or end-of-frame is reached.)
+	HD2DFlags_lightingApplyToSurface (per-fragment)
+	HD2DFlags_calcFromLightMap (per-fragment), i.e. apply lightmap shadows
+	HD2DFlags_calcFromLights (per-fragment), i.e. accum light amb diff spec calcs
+... then apply lighting:
+input:
+	- sceneObj: videoMode.calcLightBlitObj
+		- geometry: app.quadGeom
+	- textures:
+		- 0: videoMode.framebufferNormalTex -> worldNormal
+		- 1: videoMode.framebufferPosTex -> worldCoordAndClipDepth
+		- 3: app.lightDepthTex
+		- 4: calcSSAOTex:cur()
+shader:
+	- applies light where `HD2DFlags_lightingApplyToSurface` is set on `worldNormal.w`
+	- `HD2DFlags_calcFromLightMap` flag = occlude shadows
+	- `HD2DFlags_calcFromLights` flag = accum light amb diff spec
+output:
+	- videoMode.calcLightTex.fbo
+		- color0: videoMode.calcLightTex:cur() GL_RGBA32F for light color scale
 
 combine color & lighting when lighting is used
 input:
@@ -445,6 +463,177 @@ function VideoMode:buildFramebuffers()
 	-- don't bother do the same with framebufferNormalTex cuz it isn't a RAMGPU / doesn't have address space
 
 
+	-- do SSAO separately so we can do it at a lower resolution than the rest of the light calcs
+	local ssaoTexWidth = math.max(math.ceil(.5 * self.width), 512)
+	local ssaoTexHeight = math.max(math.ceil(.5 * self.height), 512)
+	self.calcSSAOTex = GLPingPong{
+		numBuffers = 1,	-- just for the fbo + tex
+		width = ssaoTexWidth,
+		height = ssaoTexHeight,
+		internalFormat = gl.GL_R32F,
+		minFilter = gl.GL_NEAREST,
+		magFilter = gl.GL_NEAREST,
+		wrap = {
+			s = gl.GL_REPEAT,
+			t = gl.GL_REPEAT,
+		},
+	}
+	self.calcSSAOTex.fbo
+		:bind()
+		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
+		:setColorAttachmentTex2D(self.calcSSAOTex:cur().id)
+	gl.glViewport(0, 0, self.calcSSAOTex.width, self.calcSSAOTex.height)
+	gl.glClearColor(1,1,1,1)
+	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
+	self.calcSSAOTex.fbo
+		:unbind()
+
+	self.calcSSAOBlitObj = GLSceneObject{
+		program = {
+			rowMajor = false,	-- dafult to col-major glUniformMatrix's
+			version = app.glslVersion,
+			precision = 'best',
+			-- same as lots of other blits
+			vertexCode = [[
+layout(location=0) in vec2 vertex;
+out vec2 tcv;
+void main() {
+	tcv = vertex;
+	gl_Position = vec4(vertex.xy * 2. - 1., 0., 1.);
+}
+]],
+			fragmentCode = template([[
+precision highp sampler2D;
+precision highp isampler2D;
+precision highp usampler2D;	// needed by #version 300 es
+
+in vec2 tcv;
+
+layout(location=0) out vec4 fragLum;
+
+uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
+uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
+uniform <?=app.noiseTex:getGLSLSamplerType()?> noiseTex;	// used by SSAO
+
+uniform mat4 drawViewMat;
+uniform mat4 drawProjMat;
+uniform float ssaoSampleRadius;
+uniform float ssaoInfluence;
+uniform int debugDraw;
+
+const float ssaoSampleTCScale = 18.;	// ? meh
+
+// these are the random vectors inside a unit hemisphere facing z+
+#define ssaoNumSamples 8
+const vec3[ssaoNumSamples] ssaoRandomVectors = vec3[ssaoNumSamples](
+	vec3(0.58841258486248, 0.39770493127433, 0.18020748345621),
+	vec3(-0.055272473410801, 0.35800974374131, 0.15028358974804),
+	vec3(0.3199885122024, -0.57765628483213, 0.19344714028561),
+	vec3(-0.71177536281716, 0.65982751624885, 0.16661179472317),
+	vec3(0.6591556369125, 0.25301657986158, 0.65350042181301),
+	vec3(0.37855701974814, 0.013090583813782, 0.71111037617741),
+	vec3(0.53098955685005, 0.39114666484126, 0.29796836757796),
+	vec3(-0.27445479803038, 0.28177659836742, 0.89415105823562)
+#if 0
+	vec3(0.030042725676812, 0.3941820959086, 0.099681999794761),
+	vec3(-0.60144625790746, 0.6112734005649, 0.3676468627808),
+	vec3(0.72396342749209, 0.35994756762253, 0.30828171680103),
+	vec3(-0.8082345863749, 0.13633528834184, 0.32199773139527),
+	vec3(0.49667204075871, 0.12506306502285, 0.65431856367262),
+	vec3(-0.086390931280017, 0.5832061191173, 0.29234165779378),
+	vec3(-0.24610823044055, 0.77791376069684, 0.57363108026349),
+	vec3(-0.194238481883, 0.01011984889981, 0.88466521192798)
+#endif
+);
+
+void main() {
+	vec4 worldNormal = texture(framebufferNormalTex, tcv);
+	int HD2DFlags = int(worldNormal.w);
+
+	// only apply ssao if both "apply to surface" and "use ssao" are set
+	if ((HD2DFlags & <?=
+		ffi.C.HD2DFlags_lightingApplyToSurface
+		| ffi.C.HD2DFlags_useSSAO
+	?>) != <?=
+		ffi.C.HD2DFlags_lightingApplyToSurface
+		| ffi.C.HD2DFlags_useSSAO
+	?>) {
+		fragLum = vec4(1., 1., 1., 1.);
+		return;
+	}
+
+	//vec3 normalizedWorldNormal = normalize(worldNormal.xyz);
+
+	vec4 worldCoordAndClipDepth = texture(framebufferPosTex, tcv);
+	vec4 worldCoord = vec4(worldCoordAndClipDepth.xyz, 1.);
+	float clipDepth = worldCoordAndClipDepth.w;
+
+	vec4 viewNormal = drawViewMat * vec4(worldNormal.xyz, 0.);
+	vec3 normalizedViewNormal = normalize(viewNormal.xyz);
+
+	// make sure normal is pointing towards the view, i.e. z+
+	if (normalizedViewNormal.z < 0.) normalizedViewNormal = -normalizedViewNormal;
+
+	vec4 viewCoord = drawViewMat * worldCoord;
+
+	// clipCoord = drawProjMat * viewCoord
+	// ndcCoord = homogeneous(clipCoord)
+	// ndcCoord should == tcv.xy * 2. - 1. .......
+
+	// current fragment in [-1,1]^2 screen coords x clipDepth
+	//vec3 viewCoord = vec3(tcv.xy * 2. - 1., clipDepth);
+
+	// TODO just save float buffer? faster?
+	// TODO should this random vec be in 3D or 2D?
+	vec3 rvec = texture(noiseTex, tcv * ssaoSampleTCScale).xyz;
+	rvec.z = 0.;
+	rvec.xy = normalize(rvec.xy * 2. - 1.);
+
+	// frame in view coordinates
+	vec3 tangent = normalize(rvec - normalizedViewNormal * dot(rvec, normalizedViewNormal));
+	vec3 bitangent = cross(tangent, normalizedViewNormal);
+	mat3 tangentMatrix = mat3(tangent, bitangent, normalizedViewNormal);
+
+	float numOccluded = 0.;
+	for (int i = 0; i < ssaoNumSamples; ++i) {
+		// rotate random hemisphere vector into our tangent space
+		// but this is still in [-1,1]^2 screen coords x clipDepth, right?
+		vec3 sampleViewCoord = viewCoord.xyz + tangentMatrix * (ssaoRandomVectors[i] * ssaoSampleRadius);
+
+		vec4 sampleClipCoord = drawProjMat * vec4(sampleViewCoord, 1.);
+		vec4 sampleNDCCoord = sampleClipCoord / sampleClipCoord.w;
+		float bufferClipDepthAtSample = texture(framebufferPosTex, sampleNDCCoord.xy * .5 + .5).w;
+
+		float depthDiff = sampleClipCoord.z - bufferClipDepthAtSample;
+		if (depthDiff < ssaoSampleRadius) {
+			numOccluded += step(bufferClipDepthAtSample, sampleClipCoord.z);
+		}
+	}
+
+	float lum = 1. - ssaoInfluence * numOccluded / float(ssaoNumSamples);
+	fragLum = vec4(lum, lum, lum, 1.);
+}
+]],			{
+				ffi = ffi,
+				app = app,
+				videoMode = self,
+			}),
+			uniforms = {
+				framebufferNormalTex = 0,
+				framebufferPosTex = 1,
+				noiseTex = 2,
+			},
+		},
+		texs = {
+			assert(self.framebufferNormalTex),
+			assert(self.framebufferPosTex),
+			assert(app.noiseTex),
+		},
+		geometry = app.quadGeom,
+	}
+	--]]
+
+
 	-- deferred lighting framebuffer,
 	-- save the light-calc stuff here too
 	--
@@ -480,8 +669,9 @@ function VideoMode:buildFramebuffers()
 		:setColorAttachmentTex2D(self.calcLightTex:cur().id)
 	-- but there's no need to clear it so long as all geometry gets rendered with the 'HD2DFlags' set to zero
 	-- then in the light combine pass it wont combine
+	gl.glViewport(0, 0, self.calcLightTex.width, self.calcLightTex.height)
 	gl.glClearColor(1,1,1,1)
-	gl.glClear(gl.GL_DEPTH_BUFFER_BIT | gl.GL_COLOR_BUFFER_BIT)
+	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
 	self.calcLightTex.fbo
 		:unbind()
 --]]
@@ -512,8 +702,8 @@ layout(location=0) out vec4 fragColor;
 
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
-uniform <?=app.noiseTex:getGLSLSamplerType()?> noiseTex;	// used by SSAO
 uniform <?=app.lightDepthTex:getGLSLSamplerType()?> lightDepthTex;
+uniform <?=videoMode.calcSSAOTex:cur():getGLSLSamplerType()?> calcSSAOTex;
 
 #define maxLights ]]..maxLights..[[
 
@@ -550,31 +740,6 @@ layout(std140 /*, binding=0 */) uniform fragBlock {
 	int debugDraw;
 	int padding;
 };	// fragBlock
-
-const float ssaoSampleTCScale = 18.;	// ? meh
-
-// these are the random vectors inside a unit hemisphere facing z+
-#define ssaoNumSamples 8
-const vec3[ssaoNumSamples] ssaoRandomVectors = vec3[ssaoNumSamples](
-	vec3(0.58841258486248, 0.39770493127433, 0.18020748345621),
-	vec3(-0.055272473410801, 0.35800974374131, 0.15028358974804),
-	vec3(0.3199885122024, -0.57765628483213, 0.19344714028561),
-	vec3(-0.71177536281716, 0.65982751624885, 0.16661179472317),
-	vec3(0.6591556369125, 0.25301657986158, 0.65350042181301),
-	vec3(0.37855701974814, 0.013090583813782, 0.71111037617741),
-	vec3(0.53098955685005, 0.39114666484126, 0.29796836757796),
-	vec3(-0.27445479803038, 0.28177659836742, 0.89415105823562)
-#if 0
-	vec3(0.030042725676812, 0.3941820959086, 0.099681999794761),
-	vec3(-0.60144625790746, 0.6112734005649, 0.3676468627808),
-	vec3(0.72396342749209, 0.35994756762253, 0.30828171680103),
-	vec3(-0.8082345863749, 0.13633528834184, 0.32199773139527),
-	vec3(0.49667204075871, 0.12506306502285, 0.65431856367262),
-	vec3(-0.086390931280017, 0.5832061191173, 0.29234165779378),
-	vec3(-0.24610823044055, 0.77791376069684, 0.57363108026349),
-	vec3(-0.194238481883, 0.01011984889981, 0.88466521192798)
-#endif
-);
 
 void main() {
 
@@ -747,67 +912,21 @@ if (debugDraw == 4) {	// debug show the first light buffer
 		}
 	}
 
-	// SSAO:
 	if ((HD2DFlags & <?=ffi.C.HD2DFlags_useSSAO?>) != 0) {
-		vec4 viewNormal = drawViewMat * vec4(worldNormal.xyz, 0.);
-		vec3 normalizedViewNormal = normalize(viewNormal.xyz);
-
-		// make sure normal is pointing towards the view, i.e. z+
-		if (normalizedViewNormal.z < 0.) normalizedViewNormal = -normalizedViewNormal;
-
-		vec4 viewCoord = drawViewMat * worldCoord;
-
-		// clipCoord = drawProjMat * viewCoord
-		// ndcCoord = homogeneous(clipCoord)
-		// ndcCoord should == tcv.xy * 2. - 1. .......
-
-		// current fragment in [-1,1]^2 screen coords x clipDepth
-		//vec3 viewCoord = vec3(tcv.xy * 2. - 1., clipDepth);
-
-		// TODO just save float buffer? faster?
-		// TODO should this random vec be in 3D or 2D?
-		vec3 rvec = texture(noiseTex, tcv * ssaoSampleTCScale).xyz;
-		rvec.z = 0.;
-		rvec.xy = normalize(rvec.xy * 2. - 1.);
-
-		// frame in view coordinates
-		vec3 tangent = normalize(rvec - normalizedViewNormal * dot(rvec, normalizedViewNormal));
-		vec3 bitangent = cross(tangent, normalizedViewNormal);
-		mat3 tangentMatrix = mat3(tangent, bitangent, normalizedViewNormal);
-
-		float numOccluded = 0.;
-		for (int i = 0; i < ssaoNumSamples; ++i) {
-			// rotate random hemisphere vector into our tangent space
-			// but this is still in [-1,1]^2 screen coords x clipDepth, right?
-			vec3 sampleViewCoord = viewCoord.xyz + tangentMatrix * (ssaoRandomVectors[i] * ssaoSampleRadius);
-
-			vec4 sampleClipCoord = drawProjMat * vec4(sampleViewCoord, 1.);
-			vec4 sampleNDCCoord = sampleClipCoord / sampleClipCoord.w;
-			float bufferClipDepthAtSample = texture(framebufferPosTex, sampleNDCCoord.xy * .5 + .5).w;
-
-			float depthDiff = sampleClipCoord.z - bufferClipDepthAtSample;
-			if (depthDiff < ssaoSampleRadius) {
-				numOccluded += step(bufferClipDepthAtSample, sampleClipCoord.z);
-			}
-		}
-
-		float lum = 1. - ssaoInfluence * numOccluded / float(ssaoNumSamples);
-		fragColor.xyz *= lum;
+		// apply ssao
+		fragColor.xyz *= texture(calcSSAOTex, tcv).r;
 	}
 }
 ]],			{
 				ffi = ffi,
 				app = app,
 				videoMode = self,
-				glnumber = glnumber,
-				width = self.calcLightTex.width,
-				height = self.calcLightTex.height,
 			}),
 			uniforms = {
 				framebufferNormalTex = 0,
 				framebufferPosTex = 1,
-				noiseTex = 2,
-				lightDepthTex = 3,
+				lightDepthTex = 2,
+				calcSSAOTex = 3,
 			},
 		},
 		-- setup bindings here since GLES3-WebGL2-ANGLE-GLSL doesn't let us set layout(bindings) like Mesa-GLES3 does
@@ -819,8 +938,8 @@ if (debugDraw == 4) {	// debug show the first light buffer
 		texs = {
 			assert(self.framebufferNormalTex),
 			assert(self.framebufferPosTex),
-			assert(app.noiseTex),
 			assert(app.lightDepthTex),
+			assert(self.calcSSAOTex:cur()),
 		},
 		geometry = app.quadGeom,
 
@@ -833,8 +952,6 @@ if (debugDraw == 4) {	// debug show the first light buffer
 			lightAmbientColor = {.4, .3, .2},
 			lightDiffuseColor = {1, 1, 1},
 			lightSpecularColor = {.6, .5, .4, 30},
-			ssaoSampleRadius = 1,
-			ssaoInfluence = 1,
 		},
 		--]=]
 	}

@@ -9,7 +9,8 @@ local viewMatrixIndex = require 'numo9.matstack'.viewMatrixIndex
 local projMatrixIndex = require 'numo9.matstack'.projMatrixIndex
 local Lights = require 'numo9.lights'
 
-poke(ramaddr'HD2DFlags', 0xff & ~4)	-- lightmaps without ssao
+--poke(ramaddr'HD2DFlags', 0xff & ~4)	-- lightmaps without ssao
+poke(ramaddr'HD2DFlags', 0xff)	-- full lighting
 pokef(ramaddr'ssaoSampleRadius', .1)
 --mode(255)	-- native res x RGB565
 --mode(0)	-- 256x256xRGB565

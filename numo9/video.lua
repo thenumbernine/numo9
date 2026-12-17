@@ -4010,6 +4010,60 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		print()
 		--]=]
 
+		-- SSAO flag set on final pass to apply it?
+		do--if 0 ~= ram.HD2DFlags & ffi.C.HD2DFlags_useSSAO then
+			-- this is all a copy of calcLightBlitObj belwo
+
+			-- TODO what about resizing hdrTex, dofTex, etc?
+			local calcSSAOTex = videoMode.calcSSAOTex
+			local ssaoTexWidth = math.max(math.ceil(.5 * videoMode.width), 512)
+			local ssaoTexHeight = math.max(math.ceil(.5 * videoMode.height), 512)
+			-- only for native res video mode ...shouldn't this happen in the :resize() callback?
+			if ssaoTexWidth ~= calcSSAOTex.fbo.width
+			or ssaoTexHeight ~= calcSSAOTex.fbo.height
+			then
+				local tex = calcSSAOTex.hist[1]
+				tex.width = ssaoTexWidth
+				tex.height = ssaoTexHeight
+				calcSSAOTex.fbo.width = ssaoTexWidth
+				calcSSAOTex.fbo.height = ssaoTexHeight
+				calcSSAOTex.width = ssaoTexWidth
+				calcSSAOTex.height = ssaoTexHeight
+				tex:bind()
+				tex:create()
+				tex:unbind()
+			end
+
+			calcSSAOTex:swap()
+			calcSSAOTex.fbo
+				:bind()
+				:setColorAttachmentTex2D(calcSSAOTex:cur().id)
+
+			gl.glViewport(0, 0, calcSSAOTex.width, calcSSAOTex.height)
+			if 0 ~= ram.HD2DFlags & ffi.C.HD2DFlags_useSSAO then
+
+				local sceneObj = videoMode.calcSSAOBlitObj
+				sceneObj.texs[1] = videoMode.framebufferNormalTex
+				sceneObj.texs[2] = videoMode.framebufferPosTex
+				-- these dont change:
+				--sceneObj.texs[3] = self.noiseTex
+
+				sceneObj.uniforms.drawViewMat = self.drawViewMatForLighting.ptr
+				sceneObj.uniforms.drawProjMat = self.drawProjMatForLighting.ptr
+				sceneObj.uniforms.ssaoSampleRadius = ram.ssaoSampleRadius
+				sceneObj.uniforms.ssaoInfluence = ram.ssaoInfluence
+				sceneObj.uniforms.debugDraw = self.lightDebugDraw	-- new debug var
+				sceneObj:draw()
+			else
+			-- if it's not set then do we not apply it?
+			-- use a blank texture for the lookup?
+				gl.glClearColor(1,1,1,1)
+				gl.glClear(gl.GL_COLOR_BUFFER_BIT)
+			end
+
+			calcSSAOTex.fbo:unbind()
+		end
+
 		-- TODO what about resizing hdrTex, dofTex, etc?
 		local calcLightTex = videoMode.calcLightTex
 		-- only for native res video mode ...shouldn't this happen in the :resize() callback?
@@ -4046,8 +4100,8 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		sceneObj.texs[1] = videoMode.framebufferNormalTex
 		sceneObj.texs[2] = videoMode.framebufferPosTex
 		-- these dont change:
-		--sceneObj.texs[3] = self.noiseTex
-		--sceneObj.texs[4] = self.lightDepthTex
+		sceneObj.texs[3] = self.lightDepthTex
+		sceneObj.texs[4] = videoMode.calcSSAOTex:cur()	-- only has 1 entry
 
 --DEBUG(lighting):print('drawing lighting')
 --DEBUG(lighting):print('lighting drawView\n'..self.drawViewMatForLighting)
@@ -4069,9 +4123,6 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		-- and on any lighting change ...
 		-- update the frag uniform block ...
 		local fragUniCPU = videoMode.fragUniCPU
-
-		fragUniCPU.ssaoSampleRadius = ram.ssaoSampleRadius
-		fragUniCPU.ssaoInfluence = ram.ssaoInfluence
 
 		self.drawViewInvMat:inv4x4(self.drawViewMatForLighting)
 		ffi.copy(fragUniCPU.drawViewPos.s, self.drawViewInvMat.ptr + 12, ffi.sizeof(vec3f))

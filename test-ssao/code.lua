@@ -19,14 +19,41 @@ local lightOrbit = vec3(7, 0, 0)
 
 -- TODO cullFace==2 affects ui
 
+local selindex = 0
+
+hd2dFlagNames = {
+	-- global flags
+	'apply to surface',
+	'geom cast shadows',
+	'ssao',
+	'bumpmap',
+	'surf uses shadows',
+	'surf uses amb diff spec',
+	'hdr',
+	'dof',
+	-- light flags
+	'update depth',
+	'update frontface',
+	'update backface',
+	'apply outside clip bounds',
+}
+
 local HD2DFlags = 0
-HD2DFlags |= 1	-- 1 = turn on light calcs
-HD2DFlags |= 2	-- 1 = apply shadowmap (where?)
+HD2DFlags |= 1	-- 1 = apply to surface
+HD2DFlags |= 2	-- 1 = geometry casts shadows
 HD2DFlags |= 4	-- 4 = ssao
-HD2DFlags |= 8	-- 8 = use bump map
-HD2DFlags |= 16	-- 16 = use shadow in lighting
-HD2DFlags |= 32	-- 32 = use amb diff spec in light color calcs
+HD2DFlags |= 8	-- 8 = bump map
+HD2DFlags |= 16	-- 16 = lighting considers shadow
+HD2DFlags |= 32	-- 32 = lighting considers amb diff spec
+--HD2DFlags |= 64 -- 64 = use hdr
+--HD2DFlags |= 128 -- 128 = use dof
 --HD2DFlags = 0xff				-- everything
+
+local lightEnableFlags = 0
+lightEnableFlags |= 1	-- geom casts shadows on this light's lightmap
+lightEnableFlags |= 2	-- this light illuminates front-face
+--lightEnableFlags |= 4	-- this light illuminates backface
+--lightEnableFlags |= 8	-- this light illuminates out of clip volume
 
 pokef(ramaddr'ssaoSampleRadius', .1)
 
@@ -101,7 +128,7 @@ update = ||do
 
 	matident(modelMatrixIndex)	-- model
 
-	Lights.MakePointCubeLight.lightCalcSides = 1	-- front only
+	Lights.MakePointCubeLight.lightEnableFlags = lightEnableFlags
 	Lights.MakePointCubeLight.znear = .1
 	Lights.MakePointCubeLight.zfar = 100
 	Lights:beginFrame()
@@ -148,9 +175,52 @@ update = ||do
 	Lights:endFrame()
 --pokew(ramaddr'numLights', 1)
 
-	--[[ verify flush will write back to framebuffer works ...
+	-- [[ verify flush will write back to framebuffer works ...
 	flushHD2D()
+	--]]
+
 	poke(ramaddr'HD2DFlags', 0)
 	cls(nil, true)
-	--]]
+	matident(modelMatrixIndex)
+	matident(viewMatrixIndex)
+	matident(projMatrixIndex)
+	local w, h = peekw(ramaddr'screenWidth'), peekw(ramaddr'screenHeight')
+	matortho(0, w/h*256, h/h*256, 0, -1, 1)
+	local y = 0
+	for i,s in ipairs(hd2dFlagNames) do
+		local value
+		if i <= 8 then
+			value = 0 ~= 1 & (HD2DFlags >> (i-1))
+		else
+			value = 0 ~= 1 & (lightEnableFlags >> (i-9))
+		end
+		local selected = i-1 == selindex
+		text(
+			s,
+			8, y,
+			selected
+			and (value and 3 or 4)
+			or (value and 12 or 13),
+			16
+		)
+		if selected
+		and btnp'a'
+		then
+			if i <= 8 then
+				HD2DFlags ~~= 1 << (i-1)
+			else
+				lightEnableFlags ~~= 1 << (i-9)
+			end
+		end
+		y += 8
+	end
+
+	poke(ramaddr'HD2DFlags', HD2DFlags)
+
+	if btnp'l' then
+		selindex -= 1
+	elseif btnp'r' then
+		selindex += 1
+	end
+	selindex %= #hd2dFlagNames
 end
