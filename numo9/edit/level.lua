@@ -145,10 +145,6 @@ local function readvec(v)
 		v.z or v[3] or 0
 end
 
-local resourceKeys = {
-	voxelmap
-}
-
 -- reducing allocations
 local vec3zero = vec3d(0,0,0)
 local fwd = vec3d()
