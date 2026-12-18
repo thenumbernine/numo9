@@ -1299,8 +1299,20 @@ function AppVideo:triBuf_addTri(
 	self:triBuf_prepAddTri(paletteTex, sheetTex, tilemapTex, animSheetTex)
 
 	-- push
+	local vertexBufCPU = self.vertexBufCPU
 	local v
-	v = self.vertexBufCPU:emplace_back()
+	--[[
+	v = vertexBufCPU:emplace_back()
+	--]]
+	-- [[ inlining ... is 4x'ing my speed
+	--vertexBufCPU:resize(vertexBufCPU.size + 1)
+	local oldsize = vertexBufCPU.size
+	local newsize = oldsize + 3
+	vertexBufCPU:reserve(newsize)
+	vertexBufCPU.size = newsize
+	--v = vertexBufCPU:back()
+	v = vertexBufCPU.v + oldsize
+	--]]
 	v.vertex.x, v.vertex.y, v.vertex.z = x1, y1, z1
 	v.texcoord.x, v.texcoord.y = u1, v1
 	v.normal.x, v.normal.y, v.normal.z = normalX, normalY, normalZ
@@ -1308,7 +1320,13 @@ function AppVideo:triBuf_addTri(
 	v.extra.x, v.extra.y, v.extra.z, v.extra.w = extraX, extraY, extraZ, extraW
 	v.box.x, v.box.y, v.box.z, v.box.w = boxX, boxY, boxW, boxH
 
-	v = self.vertexBufCPU:emplace_back()
+	--[[
+	v = vertexBufCPU:emplace_back()
+	--]]
+	-- [[ inlining ... is 4x'ing my speed
+	--vertexBufCPU:resize(vertexBufCPU.size + 1)
+	v=v+1
+	--]]
 	v.vertex.x, v.vertex.y, v.vertex.z = x2, y2, z2
 	v.texcoord.x, v.texcoord.y = u2, v2
 	v.normal.x, v.normal.y, v.normal.z = normalX, normalY, normalZ
@@ -1316,7 +1334,13 @@ function AppVideo:triBuf_addTri(
 	v.extra.x, v.extra.y, v.extra.z, v.extra.w = extraX, extraY, extraZ, extraW
 	v.box.x, v.box.y, v.box.z, v.box.w = boxX, boxY, boxW, boxH
 
-	v = self.vertexBufCPU:emplace_back()
+	--[[
+	v = vertexBufCPU:emplace_back()
+	--]]
+	-- [[ inlining ... is 4x'ing my speed
+	--vertexBufCPU:resize(vertexBufCPU.size + 1)
+	v=v+1
+	--]]
 	v.vertex.x, v.vertex.y, v.vertex.z = x3, y3, z3
 	v.texcoord.x, v.texcoord.y = u3, v3
 	v.normal.x, v.normal.y, v.normal.z = normalX, normalY, normalZ
@@ -3023,6 +3047,7 @@ function AppVideo:drawTextCommon(
 	self:setSpriteMask(1)	-- 1bpp right? TODO time for varying bpp images and esp fonts
 
 	for i=1,#text do
+		local ch = text:byte(i)
 		local xR = x + w
 		local yR = y + h
 
@@ -3031,18 +3056,20 @@ function AppVideo:drawTextCommon(
 			-- bail out early for newline beneath bottom clip?
 			-- that'll ruin the feedback mechanism of returning the final width (or final coordinate?)
 			-- but it goes a lot faster for menu text
-			if y >= clipRect.max.y then break end
+			if y >= clipRect.max.y
+			-- no newlines?  do the same for x ...
+			or x >= clipRect.max.x
+			then break end
 
-			if x >= clipRect.max.x
-			or xR <= clipRect.min.x
-			or y >= clipRect.max.y	-- redundant with early bailout
+			if xR <= clipRect.min.x
 			or yR <= clipRect.min.y
+			--or x >= clipRect.max.x	-- redundant with early bailyout
+			--or y >= clipRect.max.y	-- redundant with early bailout
 			then
 				good = false
 			end
 		end
 		if good then
-			local ch = text:byte(i)
 			local spriteBit = ch & 7	-- get the bit offset
 			local by = ch >> 3			-- get the byte offset
 

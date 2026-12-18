@@ -21,8 +21,6 @@ local spriteSize = numo9_rom.spriteSize
 local menuFontWidth = numo9_rom.menuFontWidth
 
 
-local clipRect = box2f()
-
 local Console = class()
 
 function Console:init(args)
@@ -147,6 +145,9 @@ function Console:addCharToCmd(ch)
 		self.cursorLoc = self.cursorLoc + 1
 	end
 end
+
+-- reduce allocations so store it here
+local clipRect = box2f()
 
 -- TODO just use the same functionality as the code editor ...
 function Console:update()

@@ -11,6 +11,7 @@ local assert = require 'ext.assert'
 local getTime = require 'ext.timer'.getTime
 local class = require 'ext.class'
 local vec2d = require 'vec-ffi.vec2d'
+local box2f = require 'vec-ffi.box2f'
 local sdl = require 'sdl'
 
 local numo9_rom = require 'numo9.rom'
@@ -80,6 +81,8 @@ UI.editFieldForMode = {
 function UI:init(args)
 	self.app = assert.index(args, 'app')
 
+	self.tooltip = table()
+
 	-- thread that busy loops update and yields?
 	-- vs just calling update instead of resuming the thread?
 	-- the thread will store its errors separately
@@ -93,22 +96,32 @@ function UI:init(args)
 	end)
 end
 
+-- table.fill? idk...
+local function settable(t, i, ...)
+	if select('#', ...) == 0 then return end
+	t[i] = ...
+	t.n = math.max(t.n or 0, i)
+	return settable(t, i+1, select(2, ...))
+end
+
+local tooltipClipRect = box2f()
+
 function UI:setTooltip(s, mouseX, mouseY, fg, bg)
 	if not s then
-		self.tooltip = nil
+		self.tooltip:clear()
 		return
 	end
 
 	-- TODO clamp to menu space max, which is setup in the menu transform in numo9/app.lua
 	--mouseX = math.clamp(mouseX, 8, 256-8)
 	mouseY = math.clamp(mouseY, 8, 256-8)
-	self.tooltip = {s, mouseX, mouseY, fg, bg}
+	settable(self.tooltip, 1, s, mouseX, mouseY, fg, bg, nil, nil, tooltipClipRect)
 end
 
 function UI:drawTooltip()
-	if not self.tooltip then return end
-	self.app:drawMenuText(table.unpack(self.tooltip))
-	self.tooltip = nil
+	if not self.tooltip or #self.tooltip == 0 then return end
+	self.app:drawMenuText(self.tooltip:unpack())
+	self.tooltip:clear()
 end
 
 function UI:update()
@@ -564,6 +577,10 @@ function UI:newUI_update()
 
 	-- this will refresh all widgets' .menuTabIndex
 	uiRoot:rootUpdateAndDraw()
+
+	tooltipClipRect.min.x, tooltipClipRect.min.y = 0, 0
+	tooltipClipRect.max.x = uiRoot.size.x
+	tooltipClipRect.max.y = uiRoot.size.y
 
 	self:drawTooltip()
 end

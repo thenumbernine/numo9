@@ -459,6 +459,9 @@ function Chunk:rebuildMesh(app)
 											-- or I can re-calc the normal from the voxelmap vertex coords, which honestyl is probably just as fast? except the extra normalization...
 
 											local srcv = va
+											-- TODO TODO TODO
+											-- inlining vector:emplace_back got me a 4x speed boost in AppVideo:triBuf_addTri
+											-- so consider it here too if this ever slows down too much
 											local dstVtx1 = vertexBufCPU:emplace_back()
 											dstVtx1.vertex.x, dstVtx1.vertex.y, dstVtx1.vertex.z = vec3to3(mp, srcv.x, srcv.y, srcv.z)
 											dstVtx1.texcoord.x = tonumber(srcv.u + uofs) / tonumber(spriteSheetSize.x)

@@ -43,16 +43,15 @@ function UIButton:draw()
 		fg, bg = 0xd, 8
 	end
 
-	--[[ same as in UITextField
-	local visibleText = self.text:sub(1, 1 + math.ceil(self.size.x/5))
---DEBUG:print('drawing ',#visibleText, 'of', #self.text, 'chars')
-	local textWidth = app:drawMenuText(visibleText, 0, 0, fg, bg)
-	--]]
-	-- [[ just draw it all
-	local textWidth = app:drawMenuText(self.text, 0, 0, fg, bg)
-	--]]
+	local textWidth = app:drawMenuText(
+		self.text,
+		0, 0,
+		fg, bg,
+		nil, nil,
+		nil--self.textClipRect
+	)
 
-	self.size.x = textWidth
+	self.size.x = textWidth	-- or just use pos + size?
 	self.size.y = spriteSize.y
 end
 

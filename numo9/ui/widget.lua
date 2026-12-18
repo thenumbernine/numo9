@@ -53,6 +53,9 @@ function UIWidget:init(args)
 	-- clipping bounds copied from parent
 	self.parentSSClipBox = box2d()
 
+	-- clipping for text ... basically just pos & size , which is not contentBBox (which is pos&size of children, stretched to all children), and not ssbbox (which is pos&size but inv-transformed by matrices)
+	self.textClipBBox = box2d()
+
 	-- root has this to do just this
 	-- textarea has .scroll also, i don't think it's for this
 	-- but i'm going to introduce this in general as a post-clip translate
@@ -150,9 +153,16 @@ function UIWidget:calcScreenSpaceBBox()
 	local owner = self.owner
 	local app = owner.app
 
+	-- hmm maybe rename this one
+	local textClipBBox = self.textClipBBox
+	textClipBBox.min.x, textClipBBox.min.y = self.pos.x, self.pos.y
+	textClipBBox.max.x = self.pos.x + self.size.x
+	textClipBBox.max.y = self.pos.y + self.size.y
+
 	-- store screen-space pixel positions based on current matrix transforms
-	self.ssbbox.min.x, self.ssbbox.min.y = app:transform(self.pos.x, self.pos.y, self.zIndex, 1)
-	self.ssbbox.max.x, self.ssbbox.max.y = app:transform(self.pos.x + self.size.x, self.pos.y + self.size.y, self.zIndex, 1)
+	local ssbbox = self.ssbbox
+	ssbbox.min.x, ssbbox.min.y = app:transform(textClipBBox.min.x, textClipBBox.min.y, self.zIndex, 1)
+	ssbbox.max.x, ssbbox.max.y = app:transform(textClipBBox.max.x, textClipBBox.max.y, self.zIndex, 1)
 end
 
 function UIWidget:drawRecurse(root)
