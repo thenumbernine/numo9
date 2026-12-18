@@ -75,13 +75,15 @@ update=||do
 	for _,p in ipairs(pts) do
 		local ix = math.floor(p.x)
 		local iy = math.floor(p.y)
+
 		-- wait did I alreayd flip my framebuffer?
 		-- low coords are in the lower-left corner...
 		-- lol yup
 		--$ git show --oneline -s cdbb1db
 		--cdbb1db oops, i flipped the framebuffer address space row order ... meh.
-		pset(ix, iy, 0x1f << 11)	-- 565 I guess?
-		--pokew((ix + w * iy) << 1, 0xffff)
+		pokew((ix + w * (peekw(ramaddr'screenWidth')-1 - iy)) << 1, 0x1f << 11)
+
+		pset(ix, iy, 0x1f)	-- 565 I guess?
 
 		-- and this by default is upper-left origin (unless you matortho(0,w,0,h))
 		rect(ix, iy, 1, 1, 7)

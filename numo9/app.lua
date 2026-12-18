@@ -337,6 +337,8 @@ function App:initGL()
 			if x < 0 or x >= width or y < 0 or y >= height then
 				return
 			end
+			-- oh yeah i flipped the framebuffer
+			y = height-1-y
 			if fbRAM.ctype == uint16_t then	-- 16bpp rgb565
 				local addr = self.currentVideoMode.framebufferRAM.addr + 2 * (x + width * y)
 				self:net_pokew(addr, color)
@@ -354,6 +356,8 @@ function App:initGL()
 			if x < 0 or x >= width or y < 0 or y >= height then
 				return 0
 			end
+			-- oh yeah i flipped the framebuffer
+			y = height-1-y
 			if fbRAM.ctype == uint16_t then	-- 16bpp rgb565
 				local addr = self.currentVideoMode.framebufferRAM.addr + 2 * (x + width * y)
 				return self:peekw(addr)
