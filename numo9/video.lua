@@ -2971,7 +2971,8 @@ function AppVideo:drawTextCommon(
 	text,
 	x, y,
 	fgColorIndex, bgColorIndex,
-	scaleX, scaleY
+	scaleX, scaleY,
+	clipRect	-- text drawing is slowing down the menu the most, so let's clip out everything we can
 )
 	x = x or 0
 	y = y or 0
@@ -3022,49 +3023,66 @@ function AppVideo:drawTextCommon(
 	self:setSpriteMask(1)	-- 1bpp right? TODO time for varying bpp images and esp fonts
 
 	for i=1,#text do
-		local ch = text:byte(i)
-		local spriteBit = ch & 7	-- get the bit offset
-		local by = ch >> 3			-- get the byte offset
-
-		local drawFlags = 1	-- bits 0/1 == 01b <=> use sprite pathway
-
-		-- TODO time to store 8bpp-tiled images in RAM?  ruin our relocatable framebuffer?
-		-- doing so would stop all these uniform chagnes.
-		self:setSpriteBit(spriteBit)
-
 		local xR = x + w
 		local yR = y + h
 
-		local uL = by / tonumber(texSizeInTiles.x)
-		local uR = uL + tw
+		local good = true
+		if clipRect then
+			-- bail out early for newline beneath bottom clip?
+			-- that'll ruin the feedback mechanism of returning the final width (or final coordinate?)
+			-- but it goes a lot faster for menu text
+			if y >= clipRect.max.y then break end
 
-		self:triBuf_addTri(
-			paletteTex,
-			fontTex,
-			self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
-			self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
-			x,  y,  0, uL, 0,
-			xR, y,  0, uR, 0,
-			x,  yR, 0, uL, th,
-			0, 0, 1,
-			1, 0, 0,
-			drawFlags, 0, 0, 0,
-			0, 0, 1, 1
-		)
+			if x >= clipRect.max.x
+			or xR <= clipRect.min.x
+			or y >= clipRect.max.y	-- redundant with early bailout
+			or yR <= clipRect.min.y
+			then
+				good = false
+			end
+		end
+		if good then
+			local ch = text:byte(i)
+			local spriteBit = ch & 7	-- get the bit offset
+			local by = ch >> 3			-- get the byte offset
 
-		self:triBuf_addTri(
-			paletteTex,
-			fontTex,
-			self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
-			self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
-			xR, y,  0, uR, 0,
-			xR, yR, 0, uR, th,
-			x,  yR, 0, uL, th,
-			0, 0, 1,
-			1, 0, 0,
-			drawFlags, 0, 0, 0,
-			0, 0, 1, 1
-		)
+			local drawFlags = 1	-- bits 0/1 == 01b <=> use sprite pathway
+
+			-- TODO time to store 8bpp-tiled images in RAM?  ruin our relocatable framebuffer?
+			-- doing so would stop all these uniform chagnes.
+			self:setSpriteBit(spriteBit)
+
+			local uL = by / tonumber(texSizeInTiles.x)
+			local uR = uL + tw
+
+			self:triBuf_addTri(
+				paletteTex,
+				fontTex,
+				self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
+				self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
+				x,  y,  0, uL, 0,
+				xR, y,  0, uR, 0,
+				x,  yR, 0, uL, th,
+				0, 0, 1,
+				1, 0, 0,
+				drawFlags, 0, 0, 0,
+				0, 0, 1, 1
+			)
+
+			self:triBuf_addTri(
+				paletteTex,
+				fontTex,
+				self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
+				self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
+				xR, y,  0, uR, 0,
+				xR, yR, 0, uR, th,
+				x,  yR, 0, uL, th,
+				0, 0, 1,
+				1, 0, 0,
+				drawFlags, 0, 0, 0,
+				0, 0, 1, 1
+			)
+		end
 
 		x = x + scaleX * (self.inMenuUpdate and menuFontWidth or self.ram.fontWidth[ch])
 	end

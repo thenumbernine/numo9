@@ -7,6 +7,7 @@ local string = require 'ext.string'
 local tolua = require 'ext.tolua'
 local getTime = require 'ext.timer'.getTime
 local vec2i = require 'vec-ffi.vec2i'
+local box2f = require 'vec-ffi.box2f'
 local sdl = require 'sdl'
 
 local numo9_keys = require 'numo9.keys'
@@ -19,6 +20,8 @@ local numo9_rom = require 'numo9.rom'
 local spriteSize = numo9_rom.spriteSize
 local menuFontWidth = numo9_rom.menuFontWidth
 
+
+local clipRect = box2f()
 
 local Console = class()
 
@@ -167,6 +170,9 @@ function Console:update()
 		0, app.ram.screenWidth,
 		app.ram.screenHeight, 0)
 	app:matscale(app.width / app.menuSizeInSprites.x, app.height / app.menuSizeInSprites.y)
+	clipRect.min.x, clipRect.min.y = 0, 0
+	clipRect.max.x = app.ram.screenWidth * app.width / app.menuSizeInSprites.x
+	clipRect.max.y = app.ram.screenHeight * app.height / app.menuSizeInSprites.y
 	--]]
 
 
@@ -204,7 +210,13 @@ function Console:update()
 			cursorPosY = cursorPosY + 8
 		end
 		--]]
-		local w = app:drawMenuText(l, 0, cursorPosY, self.fgColor, self.bgColor)
+		local w = app:drawMenuText(
+			l,							-- text
+			0, cursorPosY, 				-- x,y
+			self.fgColor, self.bgColor,	-- fgColor, bgColor
+			nil, nil,					-- scaleX, scaleY
+			clipRect					-- bounds
+		)
 		app:drawSolidRect(
 			w, cursorPosY,
 			app.ram.screenWidth, 8,
@@ -217,7 +229,13 @@ function Console:update()
 	local promptStartY = cursorPosY
 	for row=1,numCmdBufWithPromptRows do
 		local lineStr = cmdBufWithPrompt:sub(1+(row-1)*maxcol, row*maxcol)
-		app:drawMenuText(lineStr, 0, cursorPosY, self.fgColor, self.bgColor)
+		app:drawMenuText(
+			lineStr,
+			0, cursorPosY,
+			self.fgColor, self.bgColor,
+			nil, nil,
+			clipRect
+		)
 		cursorPosY = cursorPosY + 8
 	end
 
