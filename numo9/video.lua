@@ -671,14 +671,15 @@ function AppVideo:initVideo()
 	-- a noise tex, using for SSAO
 	-- TODO only two compoents are needed, and need pre-normalized would be nice, but storing in gl_rgb is nice too...
 	do
-		local image = Image(256, 256, 3, uint8_t)
-		for i=0,image:getBufferSize()-1 do
-			image.buffer[i] = math.random(0,255)
+		local image = Image(256, 256, 2, uint8_t)
+		for i=0,image.width*image.height-1 do
+			local th = math.random() * 2 * math.pi
+			local p = image.buffer + image.channels*i
+			p[0] = 255 * (math.cos(th) * 2 - 1)
+			p[1] = 255 * (math.sin(th) * 2 - 1)
 		end
-		self.noiseTex = GLTex2D{
-			type = gl.GL_UNSIGNED_BYTE,
-			format = gl.GL_RGB,
-			internalFormat = gl.GL_RGB,
+		self.ssaoUnitCircleNoiseTex = GLTex2D{
+			internalFormat = gl.GL_RG8,
 			magFilter = gl.GL_NEAREST,
 			minFilter = gl.GL_NEAREST,
 			wrap = {
@@ -687,6 +688,34 @@ function AppVideo:initVideo()
 			},
 			image = image,
 		}:unbind()
+
+		-- generate random samples throughout volume of hemisphere facing z+
+		local theta0 = math.pi * (3 - math.sqrt(5))
+		self.ssaoSampleVecs = table()
+		for i=0,15 do
+			local t = (i + .5) / 16
+			local z = 1 - t * .85
+			local r = math.sqrt(math.max(0, 1 - z * z))
+			local theta = i * theta0
+			self.ssaoSampleVecs:insert(vec3f(
+				math.cos(theta) * r,
+				math.sin(theta) * r,
+				z
+			) * (.1 + .9 * (i / 16)^2))
+		end
+
+		self.ssaoSampleWeights = table()
+		local halfRadius = 5
+		local sum = 0
+		local sigma = math.sqrt(3)
+		for i=1,halfRadius do
+			local w = math.exp(-(i-1)^2 / (2 * sigma^2))
+			self.ssaoSampleWeights[i] = w
+			sum = sum + (i == 1 and w or w+w)
+		end
+		for i=1,halfRadius do
+			self.ssaoSampleWeights[i] = self.ssaoSampleWeights[i] / sum
+		end
 	end
 
 	if useDirectionalShadowmaps then
@@ -3950,8 +3979,18 @@ function AppVideo:drawVoxColorMap(
 end
 
 
-
-AppVideo.lightDebugDraw = 0
+--[[
+0 = off
+1 = show lightmap
+2 = show world normals as ((x+1)/2)
+3 = show world normals as abs(x)
+4 = show first light's depth-buffer
+5 = show first light's clip-depth method #1
+6 = show first light's clip-depth method #2
+7 = show light-calculation buffer
+8 = show ssao value
+--]]
+AppVideo.debugDraw = 0
 
 local identProjMat = vec4x4fcol()
 	:setIdent()
@@ -4090,36 +4129,37 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 				sceneObj.texs[1] = videoMode.framebufferNormalTex
 				sceneObj.texs[2] = videoMode.framebufferPosTex
 				-- these dont change:
-				--sceneObj.texs[3] = self.noiseTex
+				--sceneObj.texs[3] = self.ssaoUnitCircleNoiseTex
 
 				sceneObj.uniforms.drawViewMat = self.drawViewMatForLighting.ptr
 				sceneObj.uniforms.drawProjMat = self.drawProjMatForLighting.ptr
 				sceneObj.uniforms.ssaoSampleRadius = ram.ssaoSampleRadius
 				sceneObj.uniforms.ssaoInfluence = ram.ssaoInfluence
-				sceneObj.uniforms.debugDraw = self.lightDebugDraw	-- new debug var
 				sceneObj:draw()
 
-				-- [[
-				local ssaoBlurObj = videoMode.ssaoBlurObj
-				calcSSAOPP:swap()
-				calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
+				if not self.dontBlurSSAO then
+					local ssaoBlurObj = videoMode.ssaoBlurObj
+					--ssaoBlurObj.texs[2] = videoMode.framebufferNormalTex
+					--ssaoBlurObj.texs[3] = videoMode.framebufferPosTex
 
+					calcSSAOPP:swap()
+					calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
 
-				ssaoBlurObj.texs[1] = calcSSAOPP:prev()
-				ssaoBlurObj.uniforms.ofs[1] = 1/ssaoTexWidth
-				ssaoBlurObj.uniforms.ofs[2] = 0
-				ssaoBlurObj:draw()
+					ssaoBlurObj.texs[1] = calcSSAOPP:prev()
+					ssaoBlurObj.uniforms.ofs[1] = 1/ssaoTexWidth
+					ssaoBlurObj.uniforms.ofs[2] = 0
+					ssaoBlurObj:draw()
 
-				calcSSAOPP:swap()
-				calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
+					calcSSAOPP:swap()
+					calcSSAOPP_fbo:drawBuffers(gl.GL_COLOR_ATTACHMENT0 + calcSSAOPP.index-1)	-- -1 cuz its 1-based
 
-				ssaoBlurObj.texs[1] = calcSSAOPP:prev()
-				ssaoBlurObj.uniforms.ofs[1] = 0
-				ssaoBlurObj.uniforms.ofs[2] = 1/ssaoTexHeight
-				ssaoBlurObj:draw()
+					ssaoBlurObj.texs[1] = calcSSAOPP:prev()
+					ssaoBlurObj.uniforms.ofs[1] = 0
+					ssaoBlurObj.uniforms.ofs[2] = 1/ssaoTexHeight
+					ssaoBlurObj:draw()
 
 				-- now :cur() has the most recent version
-				--]]
+				end
 			else
 			-- if it's not set then do we not apply it?
 			-- use a blank texture for the lookup?
@@ -4195,7 +4235,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		self.drawViewInvMat:inv4x4(self.drawViewMatForLighting)
 		ffi.copy(fragUniCPU.drawViewPos.s, self.drawViewInvMat.ptr + 12, ffi.sizeof(vec3f))
 
-		fragUniCPU.debugDraw = self.lightDebugDraw	-- new debug var
+		fragUniCPU.debugDraw = self.debugDraw	-- new debug var
 
 --DEBUG:print('applying lights #', math.min(maxLights, ram.numLights))
 		for i=0,math.min(maxLights, ram.numLights)-1 do
@@ -4275,7 +4315,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		view.mvProjMat:setOrtho(0,1,0,1,-1,1)
 		sceneObj.uniforms.mvProjMat = view.mvProjMat.ptr
 
-		sceneObj.uniforms.debugDraw = self.lightDebugDraw
+		sceneObj.uniforms.debugDraw = self.debugDraw
 
 		videoMode.lightAndFBTex.fbo:bind()
 		sceneObj:draw()

@@ -57,7 +57,7 @@ input:
 	- textures:
 		- 0: videoMode.framebufferNormalTex -> worldNormal
 		- 1: videoMode.framebufferPosTex -> worldCoordAndClipDepth
-		- 2: app.noiseTex, for SSAO (TODO somehow noise this / blur this / but dont get tearing on edges when camera moves somehow)
+		- 2: app.ssaoUnitCircleNoiseTex, for SSAO
 		- 3: app.lightDepthTex
 shader:
 	- applies SSAO where `HD2DFlags_useSSAO` is set
@@ -325,8 +325,8 @@ function VideoMode:buildFramebuffers()
 		minFilter = gl.GL_NEAREST,
 		magFilter = gl.GL_NEAREST,
 		wrap = {
-			s = gl.GL_REPEAT,
-			t = gl.GL_REPEAT,
+			s = gl.GL_CLAMP_TO_EDGE,
+			t = gl.GL_CLAMP_TO_EDGE,
 		},
 	}
 	gl.glFramebufferTexture2D(gl.GL_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_TEXTURE_2D, self.framebufferDepthTex.id, 0)
@@ -349,8 +349,8 @@ function VideoMode:buildFramebuffers()
 		--magFilter = gl.GL_NEAREST,
 		magFilter = gl.GL_LINEAR,	-- maybe take off some sharp edges of the lighting?
 		wrap = {
-			s = gl.GL_REPEAT,
-			t = gl.GL_REPEAT,
+			s = gl.GL_CLAMP_TO_EDGE,
+			t = gl.GL_CLAMP_TO_EDGE,
 		},
 	}:unbind()
 	self.fb:bind()
@@ -369,8 +369,8 @@ function VideoMode:buildFramebuffers()
 		magFilter = gl.GL_NEAREST,
 		--magFilter = gl.GL_LINEAR,	-- maybe take off some sharp edges of the lighting?
 		wrap = {
-			s = gl.GL_REPEAT,
-			t = gl.GL_REPEAT,
+			s = gl.GL_CLAMP_TO_EDGE,
+			t = gl.GL_CLAMP_TO_EDGE,
 		},
 	}:unbind()
 	self.fb:bind()
@@ -465,12 +465,12 @@ function VideoMode:buildFramebuffers()
 		numBuffers = 2,	-- so I can do filter on it
 		width = ssaoTexWidth,
 		height = ssaoTexHeight,
-		internalFormat = gl.GL_R32F,
+		internalFormat = gl.GL_R8, --gl.GL_R32F,
 		minFilter = gl.GL_NEAREST,
 		magFilter = gl.GL_NEAREST,
 		wrap = {
-			s = gl.GL_REPEAT,
-			t = gl.GL_REPEAT,
+			s = gl.GL_CLAMP_TO_EDGE,
+			t = gl.GL_CLAMP_TO_EDGE,
 		},
 	}
 	self.calcSSAOPP.fbo
@@ -509,40 +509,23 @@ layout(location=0) out float fragLum;
 
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
-uniform <?=app.noiseTex:getGLSLSamplerType()?> noiseTex;	// used by SSAO
+uniform <?=app.ssaoUnitCircleNoiseTex:getGLSLSamplerType()?> ssaoUnitCircleNoiseTex;
 
 uniform mat4 drawViewMat;
 uniform mat4 drawProjMat;
 uniform float ssaoSampleRadius;
 uniform float ssaoInfluence;
-uniform int debugDraw;
 
-const float ssaoSampleTCScale = 18.;	// ? meh
-
-// these are the random vectors inside a unit hemisphere facing z+
-#define ssaoNumSamples 16
+#define ssaoNumSamples <?=#app.ssaoSampleVecs?>
 const vec3[ssaoNumSamples] ssaoRandomVectors = vec3[ssaoNumSamples](
-	vec3(0.58841258486248, 0.39770493127433, 0.18020748345621),
-	vec3(-0.055272473410801, 0.35800974374131, 0.15028358974804),
-	vec3(0.3199885122024, -0.57765628483213, 0.19344714028561),
-	vec3(-0.71177536281716, 0.65982751624885, 0.16661179472317),
-	vec3(0.6591556369125, 0.25301657986158, 0.65350042181301),
-	vec3(0.37855701974814, 0.013090583813782, 0.71111037617741),
-	vec3(0.53098955685005, 0.39114666484126, 0.29796836757796),
-	vec3(-0.27445479803038, 0.28177659836742, 0.89415105823562)
-#if 1
-	,vec3(0.030042725676812, 0.3941820959086, 0.099681999794761),
-	vec3(-0.60144625790746, 0.6112734005649, 0.3676468627808),
-	vec3(0.72396342749209, 0.35994756762253, 0.30828171680103),
-	vec3(-0.8082345863749, 0.13633528834184, 0.32199773139527),
-	vec3(0.49667204075871, 0.12506306502285, 0.65431856367262),
-	vec3(-0.086390931280017, 0.5832061191173, 0.29234165779378),
-	vec3(-0.24610823044055, 0.77791376069684, 0.57363108026349),
-	vec3(-0.194238481883, 0.01011984889981, 0.88466521192798)
-#endif
-);
+<? for i,sample in ipairs(app.ssaoSampleVecs) do
+?>	vec3(<?=sample.x?>, <?=sample.y?>, <?=sample.z?>)<?=i < #app.ssaoSampleVecs and ',' or ''?>
+<? end
+?>);
 
 void main() {
+	ivec2 tci = ivec2(gl_FragCoord);
+
 	vec4 worldNormal = texture(framebufferNormalTex, tcv);
 	int HD2DFlags = int(worldNormal.w);
 
@@ -568,7 +551,7 @@ void main() {
 	vec3 normalizedViewNormal = normalize(viewNormal.xyz);
 
 	// make sure normal is pointing towards the view, i.e. z+
-	if (normalizedViewNormal.z < 0.) normalizedViewNormal = -normalizedViewNormal;
+	//if (normalizedViewNormal.z < -.05) normalizedViewNormal = -normalizedViewNormal;
 
 	vec4 viewCoord = drawViewMat * worldCoord;
 
@@ -579,15 +562,11 @@ void main() {
 	// current fragment in [-1,1]^2 screen coords x clipDepth
 	//vec3 viewCoord = vec3(tcv.xy * 2. - 1., clipDepth);
 
-	// TODO just save float buffer? faster?
-	// TODO should this random vec be in 3D or 2D?
-	vec3 rvec = texture(noiseTex, tcv * ssaoSampleTCScale).xyz;
-	rvec.z = 0.;
-	rvec.xy = normalize(rvec.xy * 2. - 1.);
+	vec3 rvec = vec3(texelFetch(ssaoUnitCircleNoiseTex, tci & 255, 0).xy * 2. - 1., 0.);
 
 	// frame in view coordinates
 	vec3 tangent = normalize(rvec - normalizedViewNormal * dot(rvec, normalizedViewNormal));
-	vec3 bitangent = cross(tangent, normalizedViewNormal);
+	vec3 bitangent = cross(normalizedViewNormal, tangent);
 	mat3 tangentMatrix = mat3(tangent, bitangent, normalizedViewNormal);
 
 	float numOccluded = 0.;
@@ -595,15 +574,14 @@ void main() {
 		// rotate random hemisphere vector into our tangent space
 		// but this is still in [-1,1]^2 screen coords x clipDepth, right?
 		vec3 sampleViewCoord = viewCoord.xyz + tangentMatrix * (ssaoRandomVectors[i] * ssaoSampleRadius);
-
 		vec4 sampleClipCoord = drawProjMat * vec4(sampleViewCoord, 1.);
-		vec4 sampleNDCCoord = sampleClipCoord / sampleClipCoord.w;
-		float bufferClipDepthAtSample = texture(framebufferPosTex, sampleNDCCoord.xy * .5 + .5).w;
-
-		float depthDiff = sampleClipCoord.z - bufferClipDepthAtSample;
-		if (depthDiff < ssaoSampleRadius) {
-			numOccluded += step(bufferClipDepthAtSample, sampleClipCoord.z);
-		}
+		vec4 fbtc = sampleClipCoord / sampleClipCoord.w * .5 + .5;
+		if (fbtc.x < 0. || fbtc.x > 1. || fbtc.y < 0. || fbtc.y > 1.) continue;
+		vec3 bufferWorldPos = texture(framebufferPosTex, fbtc.xy).xyz;
+		float bufferViewZ = (drawViewMat * vec4(bufferWorldPos, 1.)).z;
+		float bias = ssaoSampleRadius * 0.05;
+		float rangeCheck = smoothstep(0., 1., ssaoSampleRadius / abs(viewCoord.z - bufferViewZ));
+		numOccluded += (bufferViewZ >= sampleViewCoord.z + bias ? 1. : 0.) * rangeCheck;
 	}
 
 	fragLum = 1. - ssaoInfluence * numOccluded / float(ssaoNumSamples);
@@ -616,13 +594,13 @@ void main() {
 			uniforms = {
 				framebufferNormalTex = 0,
 				framebufferPosTex = 1,
-				noiseTex = 2,
+				ssaoUnitCircleNoiseTex = 2,
 			},
 		},
 		texs = {
 			assert(self.framebufferNormalTex),
 			assert(self.framebufferPosTex),
-			assert(app.noiseTex),
+			assert(app.ssaoUnitCircleNoiseTex),
 		},
 		geometry = app.quadGeom,
 	}
@@ -646,56 +624,80 @@ precision highp sampler2D;
 precision highp isampler2D;
 precision highp usampler2D;	// needed by #version 300 es
 
-in vec2 tcv;
-
 layout(location=0) out float fragLum;
 
+in vec2 tcv;
+
 uniform <?=videoMode.calcSSAOPP:cur():getGLSLSamplerType()?> calcSSAOTex;
+uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
+uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
+
+// offset for ssao tex sampling
 uniform vec2 ofs;
 
-// matrix{9}:lambda(|i| math.exp(-((i-5)/2.45)^2)) -> (|m|m/m:sum()) then use [range(5,9)]
+//> matrix{9}:lambda(|i| math.exp(-(i-5)^2 / (2*( math.sqrt(3) )^2) )) -> (|m|m/m:sum())
 const float weights[5] = float[](
-	0.227027,
-	0.1945946,
-	0.1216216,
-	0.054054,
-	0.016216
-);
+<? for i,w in ipairs(app.ssaoSampleWeights) do
+?>	<?=w?><?=i < #app.ssaoSampleWeights and ',' or ''?>
+<? end
+?>);
+
+#define depthSharpness 10.
+
+float pow8(float x) {
+	float x2 = x*x;
+	float x4 = x2*x2;
+	return x4*x4;
+}
 
 void main() {
-    //float depthC = texture(ssaoDepthTex, tcv).r;
-    float lum = texture(calcSSAOTex, tcv).r * weights[0];
-    float sum = weights[0];
+	//float depthC = texture(framebufferPosTex, tcv).w;
+	//vec3 normalC = normalize(texture(framebufferNormalTex, tcv).xyz * 2. - 1.);
+	float lum = texture(calcSSAOTex, tcv).r * weights[0];
+	float sum = weights[0];
 
-    for (int i = 1; i < 5; i++) {
-        vec2 ofs_i = ofs * float(i);
-        float weight = weights[i];
+	vec2 tcL = tcv;
+	vec2 tcR = tcv;
 
-        vec2 tcR = tcv + ofs_i;
-        //float depthR = texture(ssaoDepthTex, tcR).r;
-		// why exp(abs(dz)) ? why not exp(dz^2)?
-		//* exp(-abs(depthC - depthPos) * u_depthSharpness);
-        lum += texture(calcSSAOTex, tcR).r * weight;
-        sum += weight;
+	for (int i = 1; i < 5; i++) {
+		tcL -= ofs;
+		tcR += ofs;
 
-        vec2 tcL = tcv - ofs_i;
-        //float depthL = texture(ssaoDepthTex, tcL).r;
-		//* exp(-abs(depthC - depthL) * u_depthSharpness);
-        lum += texture(calcSSAOTex, tcL).r * weight;
-        sum += weight;
-    }
+		float weight = weights[i];
 
-    fragLum = lum / sum;
+		//float depthL = texture(framebufferPosTex, tcL).w;
+		//vec3 normalL = normalize(texture(framebufferNormalTex, tcL).xyz);
+		float wL = weight
+			//* exp(-abs(depthC - depthL) * depthSharpness)
+			//* pow8(max(0., dot(normalL, normalC)))
+			;
+		lum += texture(calcSSAOTex, tcL).r * wL;
+		sum += wL;
+
+		//float depthR = texture(framebufferPosTex, tcR).w;
+		//vec3 normalR = normalize(texture(framebufferNormalTex, tcR).xyz);
+		float wR = weight
+			//* exp(-abs(depthC - depthR) * depthSharpness)
+			//* pow8(max(0., dot(normalR, normalC)))
+			;
+		lum += texture(calcSSAOTex, tcR).r * wR;
+		sum += wR;
+	}
+
+	fragLum = lum / sum;
 }
 ]],			{
+				app = app,
 				videoMode = self,
 			}),
 			uniforms = {
 				calcSSAOTex = 0,
+				--framebufferNormalTex = 1,
+				--framebufferPosTex = 2,
 			},
 		},
 		uniforms = {
-			ofs = {1, 0},	-- set this to {dx, 0} or {0, dy}
+			ofs = {1, 0},		-- set this to {dx, 0} or {0, dy}
 		},
 		geometry = app.quadGeom,
 	}
@@ -804,11 +806,14 @@ layout(std140 /*, binding=0 */) uniform fragBlock {
 
 void main() {
 
-if (debugDraw == 1) {	// debug - show the lightmap
-	float l = texture(lightDepthTex, tcv).x;
-	fragColor = vec4(l, l * 10., 1. - l * 100., .0);	// tell debug compositer to use this color here.
-	return;
-}
+	if (debugDraw == 1) {	// debug - show the lightmap
+		float l = texture(lightDepthTex, tcv).x;
+		fragColor = vec4(l, l * 10., 1. - l * 100., .0);	// tell debug compositer to use this color here.
+		return;
+	} else if (debugDraw == 8) {
+		fragColor = vec4(vec3(1., 1., 1.) * texture(calcSSAOTex, tcv).r, 1.);
+		return;
+	}
 
 	vec4 worldNormal = texture(framebufferNormalTex, tcv);
 	int HD2DFlags = int(worldNormal.w);
@@ -820,15 +825,15 @@ if (debugDraw == 1) {	// debug - show the lightmap
 
 	vec3 normalizedWorldNormal = normalize(worldNormal.xyz);
 
-if (debugDraw == 2) {
-	//normals remapped from [-1,1] to [0,1]
-	fragColor = vec4(normalizedWorldNormal * .5 + .5, 0.);	// w=0 is debugging and means 'show the lightmap at this point'
-	return;
-} else if (debugDraw == 3) {
-	//normals abs'd from [-1,1] to [0,1]
-	fragColor = vec4(abs(normalizedWorldNormal), 0.);
-	return;
-}
+	if (debugDraw == 2) {
+		//normals remapped from [-1,1] to [0,1]
+		fragColor = vec4(normalizedWorldNormal * .5 + .5, 0.);	// w=0 is debugging and means 'show the lightmap at this point'
+		return;
+	} else if (debugDraw == 3) {
+		//normals abs'd from [-1,1] to [0,1]
+		fragColor = vec4(abs(normalizedWorldNormal), 0.);
+		return;
+	}
 
 	vec4 worldCoordAndClipDepth = texture(framebufferPosTex, tcv);
 	vec4 worldCoord = vec4(worldCoordAndClipDepth.xyz, 1.);
@@ -1059,10 +1064,8 @@ if (debugDraw == 4) {	// debug show the first light buffer
 			-- I could just make a vertex shader obj of its own and link to the other programs but meh
 			vertexCode = [[
 layout(location=0) in vec2 vertex;
-out vec2 tcv;
 uniform mat4 mvProjMat;
 void main() {
-	tcv = vertex;
 	gl_Position = mvProjMat * vec4(vertex, 0., 1.);
 }
 ]],
@@ -1073,8 +1076,6 @@ precision highp sampler2D;
 precision highp isampler2D;
 precision highp usampler2D;	// needed by #version 300 es
 
-in vec2 tcv;
-
 layout(location=0) out vec4 fragColor;
 
 uniform <?=rgbTex:getGLSLSamplerType()?> framebufferTex;
@@ -1084,9 +1085,11 @@ uniform <?=self.calcLightPP:cur():getGLSLSamplerType()?> calcLightTex;
 uniform int debugDraw;
 
 void main() {
-	vec4 lightColor = texture(calcLightTex, tcv);
+	ivec2 tci = ivec2(gl_FragCoord);
 
-	if (debugDraw == 7) {
+	vec4 lightColor = texelFetch(calcLightTex, tci, 0);
+
+	if (debugDraw == 7 || debugDraw == 8) {
 		// debugging - show calcLight tex
 		fragColor = vec4(lightColor.xyz, 1.);
 		return;
@@ -1097,7 +1100,7 @@ void main() {
 	if (lightColor.w == 0.) {
 		fragColor = vec4(lightColor.xyz, 1.);
 	} else {
-		vec4 fbColor = texture(framebufferTex, tcv);
+		vec4 fbColor = texelFetch(framebufferTex, tci, 0);
 		fragColor = vec4(fbColor.xyz * lightColor.xyz, 1.);
 	}
 }
