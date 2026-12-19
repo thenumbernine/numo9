@@ -851,7 +851,10 @@ void main() {
 		fragColor = vec4(lightAmbientColor.xyz, 1.);
 
 		int nextLightIndex = 1;
-		for (int bailoutCounter = 0, lightIndex = 0; bailoutCounter < numLights; ++bailoutCounter, lightIndex = nextLightIndex) {
+		for (int bailoutCounter = 0, lightIndex = 0;
+			bailoutCounter < numLights && lightIndex < numLights;
+			++bailoutCounter, lightIndex = nextLightIndex
+		) {
 			int lightEnabled = lights[lightIndex].enabled;
 			nextLightIndex = lightIndex + 1;	// by default consider the next light as well
 			if (0 == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>)) continue;

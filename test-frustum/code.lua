@@ -13,13 +13,13 @@ local viewAlt = 2
 
 --local HD2DFlags = 0	-- nah
 --local HD2DFlags = 1 | 4	-- ssao only (TODO does it work without the rest of lighting?)
-local HD2DFlags = 0xff
+local HD2DFlags = 0x3f
 
 pokef(ramaddr'ssaoInfluence', 1.5)
 
 math.randomseed(tstamp())
 
-local modeIndex = 0
+local modeIndex = 2
 local modes = range(0,49):append{255}
 
 -- divided into 180'.  flip the sprite to get the other 180'
@@ -39,17 +39,20 @@ for i=1,10 do
 end
 local player = karts[1]
 player.angle = math.pi / 4
-player.x = viewDist * math.cos(player.angle)
-player.y = viewDist * math.sin(player.angle)
+player.x = 0 --viewDist * math.cos(player.angle)
+player.y = 0 --viewDist * math.sin(player.angle)
+viewOfs = 0
 viewAngle = player.angle
 
 update=||do
 	cls()
-	local viewAngle = player.angle
-	local fwdx = math.cos(viewAngle)
-	local fwdy = math.sin(viewAngle)
-	local viewX = player.x - viewDist * fwdx
-	local viewY = player.y - viewDist * fwdy
+	local fwdx = math.cos(player.angle)
+	local fwdy = math.sin(player.angle)
+	local viewAngle = player.angle + viewOfs
+	local viewfwdx = math.cos(viewAngle)
+	local viewfwdy = math.sin(viewAngle)
+	local viewX = player.x - viewDist * viewfwdx
+	local viewY = player.y - viewDist * viewfwdy
 	local viewZ = viewAlt
 
 	matident()
@@ -106,8 +109,8 @@ tiltUpAngle = 90:
 	-- [=[ using matlookat
 	matlookat(
 		viewX, viewY, viewZ,
-		viewX + fwdx * math.sin(math.rad(tiltUpAngle)),
-			viewY + fwdy * math.sin(math.rad(tiltUpAngle)),
+		viewX + viewfwdx * math.sin(math.rad(tiltUpAngle)),
+			viewY + viewfwdy * math.sin(math.rad(tiltUpAngle)),
 			viewZ - math.cos(math.rad(tiltUpAngle)),	-- TODO pick a 60' slope to match above
 		0, 0, 1
 	)
@@ -132,8 +135,6 @@ tiltUpAngle = 90:
 	--]==]
 
 	poke(ramaddr'HD2DFlags', HD2DFlags)
-	Lights:beginFrame()
-	Lights:makeSunLight(15, {x=0,y=0,z=0})
 
 	--[[ should be centered in [-10,10]^2 ortho or in FOV=45' at z=10 frustum
 	ellib(-5,-5,10,10,0xfc)
@@ -168,7 +169,7 @@ tiltUpAngle = 90:
 
 	-- [[ draw bilboard sprite
 	--[=[
-	local depths = karts:mapi(|kart|((kart.x - viewX) * fwdx + (kart.y - viewY) * fwdy))
+	local depths = karts:mapi(|kart|((kart.x - viewX) * viewfwdx + (kart.y - viewY) * viewfwdy))
 	local order = range(#karts):sort(|a,b| depths[a] > depths[b])
 	for _,i in ipairs(order) do
 		local kart = karts[i]
@@ -197,7 +198,76 @@ tiltUpAngle = 90:
 	end
 	--]]
 
+	--[[
+	Lights:beginFrame()
+	Lights.sunlight.znear = -10
+	Lights.sunlight.zfar = 10
+	Lights.sunlight.distance = 0
+	Lights.sunlight.pitch = 90
+	Lights.sunlight.yaw = -math.deg(player.angle)	-- oh yeah this is x-flipped, so negative it
+	Lights:makeSunLight(3, player.x, player.y, 0)
 	Lights:endFrame()
+	--]]
+	-- [[ manually
+	local viewMatrixIndex = require 'numo9.matstack'.viewMatrixIndex
+	local projMatrixIndex = require 'numo9.matstack'.projMatrixIndex
+
+	matpush(projMatrixIndex)
+	matpush(viewMatrixIndex)	-- push the view mat
+
+	local numLights = 4
+	local lights = {
+		{orthoSize=4, dist=2},
+		{orthoSize=8, dist=2+4+2},
+		{orthoSize=16, dist=2+4+8},
+	}
+	pokew(ramaddr'numLights', #lights)
+	for i,light in ipairs(lights) do
+
+		matident(viewMatrixIndex)
+		matrot(-player.angle, 0, 0, 1, viewMatrixIndex)
+		matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
+		mattrans(
+			-(player.x + light.dist * fwdx),
+			-(player.y + light.dist * fwdy),
+			0,
+			viewMatrixIndex)
+
+		matident(projMatrixIndex)
+		matortho(-light.orthoSize, light.orthoSize, -light.orthoSize, light.orthoSize, -10, 10)	-- projMatrixIndex by default
+
+		local lightAddr = Lights.lightsAddr + (i-1)*Lights.lightStructSize
+		pokew(lightAddr + Lights.lightEnabledOffset, 7)
+		pokew(lightAddr + Lights.lightHitNextIndexOffset, numLights)
+		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
+		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
+
+		pokef(ramaddr'lightAmbientColor', .1)
+		pokef(ramaddr'lightAmbientColor'+4, .1)
+		pokef(ramaddr'lightAmbientColor'+8, .1)
+		-- TODO ... why does this have to be 1,1,1?  I guess everything is flat so...
+		-- but nah it really looks like diffuse is ignored over ambient...
+		pokef(lightAddr + Lights.lightAmbientColorOffset, .5)
+		pokef(lightAddr + Lights.lightAmbientColorOffset+4, .5)
+		pokef(lightAddr + Lights.lightAmbientColorOffset+8, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset+4, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset+8, .5)
+		pokef(lightAddr + Lights.lightSpecularColorOffset, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+4, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+8, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+12, 5)
+		pokef(lightAddr + Lights.lightDistAttenOffset, 1)
+		pokef(lightAddr + Lights.lightDistAttenOffset+4, 0)
+		pokef(lightAddr + Lights.lightDistAttenOffset+8, 0)
+		--pokef(lightAddr + Lights.lightCosAngleRangeOffset, 1)
+		--pokef(lightAddr + Lights.lightCosAngleRangeOffset+4, -1)
+	end
+
+	matpop(viewMatrixIndex)
+	matpop(projMatrixIndex)
+	--]]
+
 	flushHD2D()
 	poke(ramaddr'HD2DFlags', 0)
 
@@ -226,5 +296,11 @@ tiltUpAngle = 90:
 		modeIndex -= 1
 		modeIndex %= #modes
 		mode(modes[modeIndex+1])
+	end
+	if btn'l' then
+		viewOfs -= .05
+	end
+	if btn'r' then
+		viewOfs += .05
 	end
 end

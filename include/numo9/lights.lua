@@ -26,7 +26,7 @@ do
 	-- I really don't want to expose pointers to the ROM API layer ...
 	Lights.lightStructSize = 0xc8
 	Lights.lightEnabledOffset = 0x00 -- size=0x02 type=unsigned short
-	Lights.lightHitNextIndex = 0x02 -- size=0x02 type=unsigned short
+	Lights.lightHitNextIndexOffset = 0x02 -- size=0x02 type=unsigned short
 	Lights.lightRegionOffset = 0x04 -- size=0x08 type=unsigned short [4]
 	Lights.lightAmbientColorOffset = 0x0c -- size=0x0c type=float [3]
 	Lights.lightDiffuseColorOffset = 0x18 -- size=0x0c type=float [3]
@@ -105,6 +105,9 @@ do
 			| Lights.LIGHT_ENABLED_UPDATE_CALCS_BACK,
 		yaw = 45,
 		pitch = 45,
+		znear = 0,
+		zfar = 20,
+		distance = 0,
 		ambient = vec3(0,0,0),
 		diffuse = vec3(1,1,1),
 		specular  = vec3(.3, .2, .1),
@@ -116,7 +119,7 @@ do
 	-- for now, one giant map
 	-- TODO eventually make it use a bunch of 128x128 blocks like point lights below do
 	-- for now this will overwrite any dir lights (or vice versa)
-	Lights.makeSunLight = |:,orthoSize, center|do
+	Lights.makeSunLight = |:,orthoSize, cx, cy, cz|do
 		local lightAddr, lx, ly, lw, lh = Lights:new(self.lightmapWidthInSubRegions, self.lightmapHeightInSubRegions)
 		if not lightAddr then return end
 
@@ -129,8 +132,7 @@ do
 		matpush(viewMatrixIndex)	-- push the view mat
 
 		matident(projMatrixIndex)
-		local znear, zfar = -4, 2 * orthoSize
-		matortho(-orthoSize, orthoSize, -orthoSize, orthoSize, znear, zfar)	-- projMatrixIndex by default
+		matortho(-orthoSize, orthoSize, -orthoSize, orthoSize, sunlight.znear, sunlight.zfar)	-- projMatrixIndex by default
 
 		matident(viewMatrixIndex)
 
@@ -138,13 +140,13 @@ do
 		-- angle starts looking down i.e. towards z- (cuz opengl)
 		-- tilting up 45 degrees means its still tilted at a pitch down of 45 degrees.
 
-		mattrans(-center.x, -center.y, -center.z, viewMatrixIndex)
+		mattrans(-cx, -cy, -cz, viewMatrixIndex)
 
 		matrot(-math.rad(sunlight.pitch), 1, 0, 0, viewMatrixIndex)	-- initial view angle is straight down ...
 		-- cam starts looking along y+ so 45 to the right
 		matrot(-math.rad(-sunlight.yaw), 0, 0, 1, viewMatrixIndex)
 
-		mattrans(0, 0, -orthoSize, viewMatrixIndex)
+		mattrans(0, 0, sunlight.distance, viewMatrixIndex)
 
 
 		pokew(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations
@@ -152,7 +154,7 @@ do
 		-- this is the next light
 		-- unless this light is part of a cascading-shadowmap batch
 		-- then it's the index of the light after the batch (or numLights if the batch is last)
-		pokew(lightAddr + self.lightHitNextIndex, self.count)
+		pokew(lightAddr + self.lightHitNextIndexOffset, self.count)
 
 		memcpy(lightAddr + self.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + self.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
