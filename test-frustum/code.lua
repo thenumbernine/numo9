@@ -4,14 +4,18 @@ local matpush = require 'numo9.matstack'.push
 local matpop = require 'numo9.matstack'.pop
 local getScreenSize = require 'numo9.screen'.getScreenSize
 local range = require 'ext.range'
+local Lights = require 'numo9.lights'
 
 local zn, zf = 1, 100
 local zo = 10
 local viewDist = 2
 local viewAlt = 2
 
---local useLighting = 0	-- nah
-local useLighting = 1 | 4	-- ssao only
+--local HD2DFlags = 0	-- nah
+--local HD2DFlags = 1 | 4	-- ssao only (TODO does it work without the rest of lighting?)
+local HD2DFlags = 0xff
+
+pokef(ramaddr'ssaoInfluence', 1.5)
 
 math.randomseed(tstamp())
 
@@ -127,7 +131,9 @@ tiltUpAngle = 90:
 	-- modelspace rotate
 	--]==]
 
-	poke(ramaddr'HD2DFlags', useLighting)
+	poke(ramaddr'HD2DFlags', HD2DFlags)
+	Lights:beginFrame()
+	Lights:makeSunLight(15, {x=0,y=0,z=0})
 
 	--[[ should be centered in [-10,10]^2 ortho or in FOV=45' at z=10 frustum
 	ellib(-5,-5,10,10,0xfc)
@@ -190,7 +196,9 @@ tiltUpAngle = 90:
 		matpop()
 	end
 	--]]
-	
+
+	Lights:endFrame()
+	flushHD2D()
 	poke(ramaddr'HD2DFlags', 0)
 
 	local spd = .2

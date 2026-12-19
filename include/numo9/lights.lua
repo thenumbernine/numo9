@@ -139,11 +139,12 @@ do
 		-- tilting up 45 degrees means its still tilted at a pitch down of 45 degrees.
 
 		mattrans(-center.x, -center.y, -center.z, viewMatrixIndex)
-		--mattrans(0, 0, -orthoSize, viewMatrixIndex)
 
 		matrot(-math.rad(sunlight.pitch), 1, 0, 0, viewMatrixIndex)	-- initial view angle is straight down ...
 		-- cam starts looking along y+ so 45 to the right
 		matrot(-math.rad(-sunlight.yaw), 0, 0, 1, viewMatrixIndex)
+
+		mattrans(0, 0, -orthoSize, viewMatrixIndex)
 
 
 		pokew(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations

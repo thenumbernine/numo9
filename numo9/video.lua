@@ -862,6 +862,7 @@ function AppVideo:triBuf_flushButDontClear()
 	if useDirectionalShadowmaps
 	and self.ram.HD2DFlags & ffi.C.HD2DFlags_lightingCastShadows ~= 0
 	then
+		-- TODO if scissor test then we should be resizing the scissor region per lightmap subrect
 		gl.glDisable(gl.GL_SCISSOR_TEST)
 
 		-- now - if we're using light - also draw the geom to the lightmap
@@ -1443,7 +1444,6 @@ function AppVideo:onClipRectChange()
 		self:triBuf_flush()
 		-- don't bother wait for next tri draw with dirty bit
 		-- scissor needs to be set immediately
-		local curClipRect = self.curClipRect
 		gl.glScissor(curClipRect.x, curClipRect.y, curClipRect.w, curClipRect.h)
 	end
 end
@@ -1863,6 +1863,12 @@ function AppVideo:setVideoMode(modeIndex)
 	self.currentVideoMode = newVideoMode
 	self.currentVideoModeIndex = modeIndex
 
+	-- since the previous clip() call has been clamped to the previous video mode,
+	-- might as well reset the clip rect as well.
+	-- do it here so that onClipRectChange() can use self.currentVideoMode
+	self.curClipRect = {0,0,1,1}
+	self:setClipRect(0, 0, clipMax, clipMax)
+
 	-- if I don't clear screen then the depth has oob garbage that prevents all subsequent writes so ...
 	-- ... I could just clear depth for visual effect
 	-- ... tempting
@@ -1876,12 +1882,6 @@ function AppVideo:setVideoMode(modeIndex)
 		self.currentVideoMode.framebufferRAM.dirtyCPU = true
 		self.currentVideoMode.framebufferRAM:checkDirtyCPU()
 	end
-
-	-- since the previous clip() call has been clamped to the previous video mode,
-	-- might as well reset the clip rect as well.
-	-- do it here so that onClipRectChange() can use self.currentVideoMode
-	self.curClipRect = {0,0,1,1}
-	self:setClipRect(0, 0, clipMax, clipMax)
 
 	return true
 end
@@ -4011,6 +4011,7 @@ function AppVideo:flushToFinalRGB(writeBackToVideoModeFB)
 	local ram = self.ram
 
 	gl.glDisable(gl.GL_DEPTH_TEST)
+	gl.glDisable(gl.GL_SCISSOR_TEST)
 
 	local videoMode =
 		self.activeMenu
@@ -4033,25 +4034,25 @@ function AppVideo:flushToFinalRGB(writeBackToVideoModeFB)
 --DEBUG:print('applying bakeRGBBlitObj')
 		assert.ne(videoMode.format, 'RGB565')
 
-		local bakeRGBTex = videoMode.bakeRGBTex
+		local bakeRGBPP = videoMode.bakeRGBPP
 
 		-- only for native res video mode ...shouldn't this happen in the :resize() callback?
-		if videoMode.width ~= bakeRGBTex.fbo.width
-		or videoMode.height ~= bakeRGBTex.fbo.height
+		if videoMode.width ~= bakeRGBPP.fbo.width
+		or videoMode.height ~= bakeRGBPP.fbo.height
 		then
 			-- declare new size and recreate
 			-- GL will delete itself right?
-			bakeRGBTex.hist[1].width = videoMode.width
-			bakeRGBTex.hist[1].height = videoMode.height
-			bakeRGBTex.fbo.width = videoMode.width
-			bakeRGBTex.fbo.height = videoMode.height
-			bakeRGBTex.width = videoMode.width
-			bakeRGBTex.height = videoMode.height
-			bakeRGBTex.hist[1]:bind():create():unbind()
+			bakeRGBPP.hist[1].width = videoMode.width
+			bakeRGBPP.hist[1].height = videoMode.height
+			bakeRGBPP.fbo.width = videoMode.width
+			bakeRGBPP.fbo.height = videoMode.height
+			bakeRGBPP.width = videoMode.width
+			bakeRGBPP.height = videoMode.height
+			bakeRGBPP.hist[1]:bind():create():unbind()
 		end
 
 		local sceneObj = videoMode.bakeRGBBlitObj
-		bakeRGBTex.fbo:bind()
+		bakeRGBPP.fbo:bind()
 		sceneObj.texs[1] = finalRGBTex
 		if videoMode.format == '8bppIndex' then
 			local paletteBlob =
@@ -4061,9 +4062,9 @@ function AppVideo:flushToFinalRGB(writeBackToVideoModeFB)
 			sceneObj.texs[2] = paletteBlob.ramgpu.tex
 		end
 		sceneObj:draw()
-		bakeRGBTex.fbo:unbind()
-		finalRGBFBO = bakeRGBTex.fbo
-		finalRGBTex = bakeRGBTex:cur()
+		bakeRGBPP.fbo:unbind()
+		finalRGBFBO = bakeRGBPP.fbo
+		finalRGBTex = bakeRGBPP:cur()
 assert.eq(finalRGBTex.width, videoMode.framebufferRAM.tex.width)
 assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 	end
@@ -4104,7 +4105,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		do--if 0 ~= ram.HD2DFlags & ffi.C.HD2DFlags_useSSAO then
 			-- this is all a copy of calcLightBlitObj belwo
 
-			-- TODO what about resizing hdrTex, dofTex, etc?
+			-- TODO what about resizing hdrPP, dofPP, etc?
 			local calcSSAOPP = videoMode.calcSSAOPP
 			local calcSSAOPP_fbo = calcSSAOPP.fbo
 			local ssaoTexWidth = math.max(math.ceil(.5 * videoMode.width), 512)
@@ -4176,7 +4177,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 			calcSSAOPP_fbo:unbind()
 		end
 
-		-- TODO what about resizing hdrTex, dofTex, etc?
+		-- TODO what about resizing hdrPP, dofPP, etc?
 		local calcLightPP = videoMode.calcLightPP
 		local calcLightPP_fbo = calcLightPP.fbo
 		-- only for native res video mode ...shouldn't this happen in the :resize() callback?
@@ -4324,11 +4325,11 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 
 		sceneObj.uniforms.debugDraw = self.debugDraw
 
-		videoMode.lightAndFBTex.fbo:bind()
+		videoMode.appliedLightPP.fbo:bind()
 		sceneObj:draw()
-		videoMode.lightAndFBTex.fbo:unbind()
-		finalRGBFBO = videoMode.lightAndFBTex.fbo
-		finalRGBTex = videoMode.lightAndFBTex:cur()
+		videoMode.appliedLightPP.fbo:unbind()
+		finalRGBFBO = videoMode.appliedLightPP.fbo
+		finalRGBTex = videoMode.appliedLightPP:cur()
 	end
 
 	if ram.HD2DFlags & ffi.C.HD2DFlags_useHDR ~= 0 then
@@ -4342,12 +4343,12 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 			:generateMipmap()
 			:unbind()
 
-		videoMode.hdrTex.fbo:bind()
+		videoMode.hdrPP.fbo:bind()
 		videoMode.hdrBlitObj.texs[1] = finalRGBTex
 		videoMode.hdrBlitObj:draw()
-		videoMode.hdrTex.fbo:unbind()
-		finalRGBFBO = videoMode.hdrTex.fbo
-		finalRGBTex = videoMode.hdrTex:cur()
+		videoMode.hdrPP.fbo:unbind()
+		finalRGBFBO = videoMode.hdrPP.fbo
+		finalRGBTex = videoMode.hdrPP:cur()
 
 		-- if DoF isnt gonna gen mipmaps then we better gen them here...
 		if ram.HD2DFlags & ffi.C.HD2DFlags_useDoF == 0 then
@@ -4374,7 +4375,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 			:generateMipmap()
 			:unbind()
 		--]]
-		local fbo = videoMode.dofTex.fbo
+		local fbo = videoMode.dofPP.fbo
 		fbo:bind()
 		local sceneObj = videoMode.dofBlitObj
 		local texs = sceneObj.texs
@@ -4434,8 +4435,8 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		end
 		fbo:unbind()
 
-		finalRGBFBO = videoMode.dofTex.fbo
-		finalRGBTex = videoMode.dofTex:cur()
+		finalRGBFBO = videoMode.dofPP.fbo
+		finalRGBTex = videoMode.dofPP:cur()
 	end
 
 -- [[
@@ -4529,6 +4530,7 @@ gl.glDepthMask(gl.GL_TRUE)
 
 	-- clear the depth too?
 	gl.glEnable(gl.GL_DEPTH_TEST)
+	gl.glEnable(gl.GL_SCISSOR_TEST)
 
 --DEBUG:print'flushToFinalRGB done'
 end

@@ -2354,6 +2354,10 @@ print('run thread dead')
 
 --DEBUG(glquery):drawQuery:begin()
 
+		-- wait what's turning this back on?
+		-- maybe i should only turn it on for triBuf_flush ?
+		gl.glDisable(gl.GL_SCISSOR_TEST)
+
 		-- for mode-1 8bpp-indexed video mode - we will need to flush the palette as well, before every blit too
 		local videoModeObj = self.videoModes[self.ram.videoMode]
 		gl.glViewport(0, 0, self.width, self.height)
@@ -2363,7 +2367,7 @@ print('run thread dead')
 		-- same condition as in flushToFinalRGB
 		local finalRGBTex
 		if videoModeObj.bakeRGBBlitObj then
-			finalRGBTex = videoModeObj.bakeRGBTex:cur()
+			finalRGBTex = videoModeObj.bakeRGBPP:cur()
 assert(finalRGBTex)
 		else
 			finalRGBTex = videoModeObj.framebufferRAM
@@ -2380,13 +2384,13 @@ assert(finalRGBTex)
 				| ffi.C.HD2DFlags_calcFromLightMap
 				| ffi.C.HD2DFlags_calcFromLights
 			) ~= 0 then
-				finalRGBTex = videoModeObj.lightAndFBTex:cur()
+				finalRGBTex = videoModeObj.appliedLightPP:cur()
 			end
 			if self.ram.HD2DFlags & ffi.C.HD2DFlags_useHDR ~= 0 then
-				finalRGBTex = videoModeObj.hdrTex:cur()
+				finalRGBTex = videoModeObj.hdrPP:cur()
 			end
 			if self.ram.HD2DFlags & ffi.C.HD2DFlags_useDoF ~= 0 then
-				finalRGBTex = videoModeObj.dofTex:cur()
+				finalRGBTex = videoModeObj.dofPP:cur()
 			end
 
 			-- redo ortho projection matrix
@@ -4100,10 +4104,8 @@ function App:resize()
 	-- if clip rect is a) set on dirty and b) constrained to video resolution
 	-- then we need to refresh it here
 	self:onClipRectChange()
-	-- viewport too? yeah that did something
 	gl.glViewport(0, 0, self.width, self.height)
 	gl.glScissor(0, 0, self.width, self.height)
-	-- matrices too?
 end
 
 -------------------- EVENTS --------------------

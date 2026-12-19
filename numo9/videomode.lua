@@ -35,15 +35,15 @@ output:
 
 in AppVideo:updateHD2DPass:
 
-bakeRGBTex/bakeRGBBlitObj:
+bakeRGBPP/bakeRGBBlitObj:
 videoMode.framebufferRAM.tex -> decode indexed mode or rgb332 into `rgbaTempTex` -> `prevTex`
 (not needed for RGB565, only for 8bppIndexed and RGB332)
 input:
 	- sceneObj: videoMode.bakeRGBBlitObj
 		- geometry: app.quadGeom
 output:
-	- videoMode.bakeRGBTex.fbo
-		- videoMode.bakeRGBTex:cur() -> prevTex
+	- videoMode.bakeRGBPP.fbo
+		- videoMode.bakeRGBPP:cur() -> prevTex
 
 if the following HD2D flags are set...
 	HD2DFlags_useSSAO (per-fragment)
@@ -97,32 +97,32 @@ input:
 		- 2: videoMode.calcLightPP:cur()
 		- 3: (indexed only): app.blobs.palette[1+app.ram.paletteBlobIndex].ramgpu.tex
 output:
-	- videoMode.lightAndFBTex.fbo
-		- color0: videoMode.lightAndFBTex:cur() -> prevTex
+	- videoMode.appliedLightPP.fbo
+		- color0: videoMode.appliedLightPP:cur() -> prevTex
 
 ... apply HDR bloom
 input:
 	- sceneObj: videoMode.hdrBlitObj
 		- geometry: app.quadGeom
 	- textures:
-		- 0: prevTex = videoMode.lightAndFBTex:cur()
+		- 0: prevTex = videoMode.appliedLightPP:cur()
 shader:
 	- applies HDR where `HD2DFlags_useHDR` is set
 output:
-	- videoMode.hdrTex.fbo
-		- color0: videoMode.hdrTex:cur() -> prevTex
+	- videoMode.hdrPP.fbo
+		- color0: videoMode.hdrPP:cur() -> prevTex
 
 ... apply DoF blur
 input:
 	- sceneObj: videoMode.dofBlitObj
 		- geometry: app.quadGeom
 	- textures:
-		- 0: prevTex = videoMode.hdrTex:cur() or videoMode.lightAndFBTex:cur()
+		- 0: prevTex = videoMode.hdrPP:cur() or videoMode.appliedLightPP:cur()
 shader:
 	- applies DoF where `HD2DFlags_useDoF` is set
 output:
-	- videoMode.dofTex.fbo
-		- color0: videoMode.dofTex:cur() -> prevTex
+	- videoMode.dofPP.fbo
+		- color0: videoMode.dofPP:cur() -> prevTex
 
 TODO here: if any HD2D passes were applied:
 - if we are in RGB332 mode, write prevTex back to videoMode.framebufferRAM.tex)
@@ -134,7 +134,7 @@ input:
 	- sceneObj: videoMode.finalBlitScreenObj ...
 		- geometry: app.quadGeom
 	- textures:
-		- ... used to be self.lightAndFBTex:cur()
+		- ... used to be self.appliedLightPP:cur()
 		... but now that is always pushed/popped??
 			and its always self.currentVideoMode.framebufferRAM.tex ...
 output: no FB used, drawn direct to screen.
@@ -1052,7 +1052,7 @@ if (debugDraw == 4) {	// debug show the first light buffer
 		}:unbind()
 	end
 
-	-- build bakeRGBTex if necessary
+	-- build bakeRGBPP if necessary
 	self:buildColorOutputAndBlitScreenObj()
 
 	-- and use either it or self.framebufferRAM.tex for input
@@ -1060,7 +1060,7 @@ if (debugDraw == 4) {	// debug show the first light buffer
 	-- ... and I can just assert it is a sampler2D in shader anwyays
 	local rgbTex = self.format == 'RGB565'
 		and assert(self.framebufferRAM.tex)
-		or assert(self.bakeRGBTex:cur())
+		or assert(self.bakeRGBPP:cur())
 
 	self.applyLightCalcsBlitObj = GLSceneObject{
 		program = {
@@ -1138,14 +1138,14 @@ void main() {
 	-- ok TODO
 	-- before we'd combine deferred-lighting buf + framebuffer and apply directly to output
 	-- but now we ...
-	-- (1) need to input that into hdrTex
+	-- (1) need to input that into hdrPP
 	-- (2) can't use framebuffer cuz it doesnt have mipmapping or filterable textures
 	-- so we need a new texture here to combine calcLightPP:cur() + framebufferTex
 	-- ... should I build it with calcLight stuff and combine once there and then with non-hdr just render that one in the final pass?
 	-- or would that be a waste / slow?
 	-- thinking about it .... yes it'd be a waste for non-HDR/DOF pathway.  why blow up the format to a float?
 	-- so I should bother with this only if I'm going to use HDR or DOF.
-	self.lightAndFBTex = GLPingPong{
+	self.appliedLightPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -1168,15 +1168,15 @@ void main() {
 		},
 		generateMipmap = true,
 	}
-	self.lightAndFBTex.fbo
+	self.appliedLightPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.lightAndFBTex:cur().id)
+		:setColorAttachmentTex2D(self.appliedLightPP:cur().id)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.lightAndFBTex.fbo
+	self.appliedLightPP.fbo
 		:unbind()
-	-- TODO blit here to combine calcLightPP and framebufferTex into lightAndFBTex
+	-- TODO blit here to combine calcLightPP and framebufferTex into appliedLightPP
 	-- hmm, it is going to vary depending on video mode
 	-- can I just use applyLightCalcsBlitObj? why not?
 --]=]
@@ -1188,7 +1188,7 @@ void main() {
 	-- HDR first means more light affecting neighbor pixels before blurring neighbors
 	-- DoF first means blurring light value, possibly decreasing it, before applying HDR glow ...
 	-- HDR first?
-	self.hdrTex = GLPingPong{
+	self.hdrPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -1206,17 +1206,17 @@ void main() {
 			t = gl.GL_REPEAT,
 		},
 	}
-	self.hdrTex.fbo
+	self.hdrPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.hdrTex:cur().id)
+		:setColorAttachmentTex2D(self.hdrPP:cur().id)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.hdrTex.fbo
+	self.hdrPP.fbo
 		:unbind()
 
 	-- ... and this is gonna write out to screen, when HDR is being used:
-	-- TODO pre pass, generateMipmaps on lightAndFBTex
+	-- TODO pre pass, generateMipmaps on appliedLightPP
 	self.hdrBlitObj = GLSceneObject{
 		program = {
 			rowMajor = false,	-- dafult to col-major glUniformMatrix's
@@ -1234,7 +1234,7 @@ void main() {
 precision highp sampler2D;
 in vec2 tcv;
 layout(location=0) out vec4 fragColor;
-uniform <?=videoMode.lightAndFBTex:cur():getGLSLSamplerType()?> prevTex;
+uniform <?=videoMode.appliedLightPP:cur():getGLSLSamplerType()?> prevTex;
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 
 void main() {
@@ -1268,7 +1268,7 @@ void main() {
 			},
 		},
 		texs = {
-			self.lightAndFBTex:cur(),
+			self.appliedLightPP:cur(),
 			self.framebufferNormalTex,
 		},
 		geometry = app.quadGeom,
@@ -1277,7 +1277,7 @@ void main() {
 
 
 -- [=[
-	self.dofTex = GLPingPong{
+	self.dofPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -1289,13 +1289,13 @@ void main() {
 			t = gl.GL_REPEAT,
 		},
 	}
-	self.dofTex.fbo
+	self.dofPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.dofTex:cur().id)
+		:setColorAttachmentTex2D(self.dofPP:cur().id)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.dofTex.fbo
+	self.dofPP.fbo
 		:unbind()
 
 	self.dofBlitObj = GLSceneObject{
@@ -1316,9 +1316,9 @@ precision highp sampler2D;
 in vec2 tcv;
 layout(location=0) out vec4 fragColor;
 
-// prevTex is either lightAndFBTex if HDR is disabled,
-//  or hdrTex if HDR is enabled
-uniform <?=videoMode.hdrTex:cur():getGLSLSamplerType()?> prevTex;
+// prevTex is either appliedLightPP if HDR is disabled,
+//  or hdrPP if HDR is enabled
+uniform <?=videoMode.hdrPP:cur():getGLSLSamplerType()?> prevTex;
 uniform <?=videoMode.framebufferPosTex:getGLSLSamplerType()?> framebufferPosTex;
 uniform <?=videoMode.framebufferNormalTex:getGLSLSamplerType()?> framebufferNormalTex;
 
@@ -1400,7 +1400,7 @@ void main() {
 			},
 		},
 		texs = {
-			self.hdrTex:cur(),	-- this will be self.hdrTex:cur() if hdr is on, or self.lightAndFBTex:cur() if hdr is off
+			self.hdrPP:cur(),	-- this will be self.hdrPP:cur() if hdr is on, or self.appliedLightPP:cur() if hdr is off
 			self.framebufferPosTex,
 			self.framebufferNormalTex,
 		},
@@ -1441,7 +1441,7 @@ void main() {
 			},
 		},
 		texs = {
-			self.lightAndFBTex:cur(),
+			self.appliedLightPP:cur(),
 		},
 		geometry = app.quadGeom,
 	}
@@ -1513,7 +1513,7 @@ local colorIndexToFrag = [[
 	).r)
 ]]
 
--- TODO now this creates bakeRGBTex & bakeRGBBlitObj
+-- TODO now this creates bakeRGBPP & bakeRGBBlitObj
 -- that is input for self.applyLightCalcsBlitObj
 --   which is built inside of VideoMode:buildFramebuffers
 -- so now I'll call this inside there right before it is made
@@ -1571,7 +1571,7 @@ vec4 colorIndexToFragColor(uint colorIndex) {
 
 
 	-- NOTICE
-	-- bakeRGBTex & bakeRGBBlitObj would otherwise go here
+	-- bakeRGBPP & bakeRGBBlitObj would otherwise go here
 	-- but it's identity for RGB565 mode
 	-- so just use framebufferTex instead
 	-- TODO this only works for internalFormat == GL_RGB565
@@ -1643,7 +1643,7 @@ uvec4 colorIndexToFragColor(uint colorIndex) {
 
 	-- if it's indexed or 332 mode then we need to convert to rgba here
 	-- separate of lighting for when lighting is disabled
-	self.bakeRGBTex = GLPingPong{
+	self.bakeRGBPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -1651,13 +1651,13 @@ uvec4 colorIndexToFragColor(uint colorIndex) {
 		magFilter = gl.GL_NEAREST,
 		minFilter = gl.GL_NEAREST,
 	}
-	self.bakeRGBTex.fbo
+	self.bakeRGBPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.bakeRGBTex:cur().id)
+		:setColorAttachmentTex2D(self.bakeRGBPP:cur().id)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.bakeRGBTex.fbo
+	self.bakeRGBPP.fbo
 		:unbind()
 
 	self.bakeRGBBlitObj = GLSceneObject{
@@ -1794,7 +1794,7 @@ uvec4 colorIndexToFragColor(uint colorIndex) {
 
 	-- if it's indexed or 332 mode then we need to convert to rgba here
 	-- separate of lighting for when lighting is disabled
-	self.bakeRGBTex = GLPingPong{
+	self.bakeRGBPP = GLPingPong{
 		numBuffers = 1,	-- just for the fbo + tex
 		width = self.width,
 		height = self.height,
@@ -1802,13 +1802,13 @@ uvec4 colorIndexToFragColor(uint colorIndex) {
 		magFilter = gl.GL_NEAREST,
 		minFilter = gl.GL_NEAREST,
 	}
-	self.bakeRGBTex.fbo
+	self.bakeRGBPP.fbo
 		:bind()
 		:drawBuffers(gl.GL_COLOR_ATTACHMENT0)
-		:setColorAttachmentTex2D(self.bakeRGBTex:cur().id)
+		:setColorAttachmentTex2D(self.bakeRGBPP:cur().id)
 	gl.glClearColor(1,1,1,1)
 	gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-	self.bakeRGBTex.fbo
+	self.bakeRGBPP.fbo
 		:unbind()
 
 	self.bakeRGBBlitObj = GLSceneObject{
