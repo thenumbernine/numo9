@@ -1022,51 +1022,10 @@ If you want to rely on outside binaries, here is the list of dependencies:
 	- pickbuffer?
 	- should I allow for framebuffers bigger than the "fantasy console"'s 128kb limit?  i.e. through fbo relocation / using a data-blob thats bigger?
 		- should I allow custom sizes?
-- voxelmap is still being copied from CPU mesh-cache to CPU draw tri buffer every frame ...
-	- I should just give it its own GLArrayBuffers.
-	- without it, even memcpy'ing the prepared voxelmap mesh has a very large random range of performance (depending on cache alignment issues i guess???)
-
-- BlobDataAbs storing stuff in strings might be a bad idea, might be better to switch to vectors ... LuaJIT does some caching or something I bet ... not good to modify them in-place ...
-- I just realized treating Lua strings like they are mutable data might be a bad idea.
-- convert all BlobDataAbs' .data that are Lua strings to a `uint8_t[]`'s
-	- Blob
-		- BrushMap
-		- VoxelMap
-		- DataAbs	<- all these use mutable strings for data ...
-			- Brush	<- not even used
-			- Code	<- this is at least safely handled
-			- Data	<- never touched
-			- Persist	<- never touched
-				- TODO the rest of these might modify strings in-place, which is bad.
-			- Mesh3D
-			- Music
-			- SFX
-		- Image
-			- Font
-			- Palette
-			- Sheet
-			- Tilemap
 
 - `app.framebufferRAMs` builds as you set more video modes.  how about clearing app.framebufferRAMs between cart open's?
 
 - draw API, those four vars that always end up in the 'extra' attribute: paletteOffset, transparentIndex, spriteBit, spriteMask ... they are rarely used ... make them uniforms?
-
-- lighting:
-	- turn the 'useHardwarweLighting' into bitflags:
-		- normal-lighting
-		- bumpmapping from sprites
-		- SSAO
-		- use shadowmaps
-	- get a single directional light working (CHECK)
-		- then get multiple (CHECK)
-		- sized buffer/viewport smaller than typical view fo
-		- just draw twice brah (or n+1 times for n lights)
-		- then add light vars to RAM (that means max # of lights)
-		- should I support cubemap lights? or only directional? cubemap light is just 6 direcitonal anyways so no need I guess
-		- how many dynamic shadowmap-based lights do modern games have?
-		- .... smh why not just do this all in screen-space?  and no shadows or at least marched shadows in the depth buffer...
-
-- langfix is typically negligible, but it's giving me roughly 1 second per 10,000 lines of code ...... I think especially worse with big tables.
 
 - maybe change scripts from .lua to .rua becuase technically they're not .lua ...
 
@@ -1082,19 +1041,8 @@ If you want to rely on outside binaries, here is the list of dependencies:
 
 - If you poke anything in a mesh3d, nothing ever happens.  I don't support any kind of mesh3d refreshing yet, they are just static for now.
 
-- "scene" blob / entity key/value 3D editor with
-	- one key will tell either how to draw or one per sprite, tilemap, brush, brushmap, mesh3d, voxelmap
-	- one key, like 'pos', will denote the position, as comma-sep or space-sep vector or something
-		- can be 2D or 3D
-	- one key like 'size' for size.  2D or 3D.  size is only used in 2D for brushmap atm. maybe I'll do 3D voxelbrushmap someday.
-	- and the rest is all on the user
-	- then add some panels for "overlay with tilemap / brushmap / voxelmap"  so as you edit you can calibrate positions etc.
-	- This is turning into a scenegraph tab.
-
 - BIG TODO - undo buffer pushing the whole blob only works for small blobs.
 	Instead I should push objects that can apply undo/redo changes, this will use much less memory.
-
-- I need to rebuild luajit-vanilla under debootstrap so I can release it instead of luajit-openresty, because of weird perfomance problesm of openresty
 
 - edit code page: needs ctrl+left and ctrl+right
 - editor needs mouse wheel scrolling
@@ -1133,19 +1081,6 @@ voxelmap editor fixes:
 	- I could use an 'extra' attr flag for 'use animsheet', and set it during drawbrushmap / mesh3d / voxelmap calls ... or just everything but spr() calls ...
 
 - I want gpu resources to only dirtyCPU / update when the value in RAM *changes*, but for some reason I still have to write it always (esp for the sake of some kind of matrix , model or view.... idk... hmm...)
-
-- add depth-of-field to the final pass shader
-	- generating mipmaps builtin has this catch:
-		- `GL_RGB565` is texture-filterable ... `GL_R8UI` is not.  So mipmaps work on 565 modes but not on indexed or RGB332.
-		- so I need to do this on a new fbo/buffer *after* combining calcLightPP and framebufferTex
-		- also I'll have to either
-			- 1) first combine lights + framebuffer, then generate-mipmap, then use the result with linear filter
-			- 2) -OR- set the light calc tex *and* framebuffer tex min and mag filter to LINEAR before doing depth-of-field
-			- ... looks like depth of field will require a new pass
-		- also depth of field doesnt want to work on menus, like lighting
-			- but I only have framebufferTex.w for 'useLighting' per fragment
-			- so I should split this into flags (even with filterable? blah ... )
-			- I'll need new fbo output for bitflag mask of what to apply to what: lighting, depth of field so far
 
 - when the RAM structure changes, the config file / keys reset themselves ... why?
 
