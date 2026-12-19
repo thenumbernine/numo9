@@ -2072,7 +2072,7 @@ print('run thread dead')
 			--]]
 
 			-- while we're here, start us off with the current framebufferRAM contents
-			-- framebufferMenuTex is RGB, while framebufferRAM can vary depending on the video mode, so I'll use the blitScreenApplyLightObj to draw it
+			-- framebufferMenuTex is RGB, while framebufferRAM can vary depending on the video mode, so I'll use the applyLightCalcsBlitObj to draw it
 --			self:triBuf_flush()
 			-- hmm, without glClear here, console buffer gets jumbled
 			--gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
@@ -2090,7 +2090,7 @@ print('run thread dead')
 			-- if we were on 255 then we can't use transparent backdrop cuz the menu wil be using our framebuffer as well
 			-- (... what?)
 			do--if fbTex ~= self.currentVideoMode.framebufferRAM.tex then
-				local sceneObj = self.currentVideoMode.blitScreenApplyLightObj
+				local sceneObj = self.currentVideoMode.applyLightCalcsBlitObj
 				-- [[
 				--local bgTex = self.currentVideoMode.menuPauseTex or fbTex
 				local bgTex = fbTex
@@ -4082,7 +4082,7 @@ function App:resize()
 
 			videoModeNative.framebufferRAM = assert.index(modeObj, 'framebufferRAM')
 			videoModeNative.framebufferNormalTex = assert.index(modeObj, 'framebufferNormalTex')
-			videoModeNative.blitScreenApplyLightObj = modeObj.blitScreenApplyLightObj
+			videoModeNative.applyLightCalcsBlitObj = modeObj.applyLightCalcsBlitObj
 			videoModeNative.drawObj = modeObj.drawObj
 			videoModeNative.fb = modeObj.fb
 			--]]

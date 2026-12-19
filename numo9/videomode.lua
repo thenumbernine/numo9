@@ -89,7 +89,7 @@ output:
 
 combine color & lighting when lighting is used
 input:
-	- sceneObj: videoMode.blitScreenApplyLightObj
+	- sceneObj: videoMode.applyLightCalcsBlitObj
 		- geometry: app.quadGeom
 	- textures:
 		- 0: videoMode.framebufferRAM.tex (TODO replace with prevTex = rgbaTempTex)
@@ -851,7 +851,7 @@ void main() {
 
 		for (int lightIndex = 0; lightIndex < numLights; ++lightIndex) {
 			int lightEnabled = lights[lightIndex].enabled;
-			if (0 == (lightEnabled & <?=~1?>)) continue;
+			if (0 == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>)) continue;
 
 			// this has to be calc'd here instead of in lightUpdateCalcs
 			// so that I can determine if the light is shining on the front or back face
@@ -1056,7 +1056,7 @@ if (debugDraw == 4) {	// debug show the first light buffer
 		and assert(self.framebufferRAM.tex)
 		or assert(self.bakeRGBTex:cur())
 
-	self.blitScreenApplyLightObj = GLSceneObject{
+	self.applyLightCalcsBlitObj = GLSceneObject{
 		program = {
 			rowMajor = false,	-- dafult to col-major glUniformMatrix's
 			version = app.glslVersion,
@@ -1172,7 +1172,7 @@ void main() {
 		:unbind()
 	-- TODO blit here to combine calcLightPP and framebufferTex into lightAndFBTex
 	-- hmm, it is going to vary depending on video mode
-	-- can I just use blitScreenApplyLightObj? why not?
+	-- can I just use applyLightCalcsBlitObj? why not?
 --]=]
 
 
@@ -1403,7 +1403,7 @@ void main() {
 --]=]
 
 	-- used for combining lighting calcs and/or final palette application to our destination rgba buffer
-	-- 'blitScreenApplyLightObj' is the lighting pass
+	-- 'applyLightCalcsBlitObj' is the lighting pass
 	-- should I always do it to a prev float16 buffer, or is it fine going straight to the screen?
 	self.finalBlitScreenObj = GLSceneObject{
 		program = {
@@ -1508,7 +1508,7 @@ local colorIndexToFrag = [[
 ]]
 
 -- TODO now this creates bakeRGBTex & bakeRGBBlitObj
--- that is input for self.blitScreenApplyLightObj
+-- that is input for self.applyLightCalcsBlitObj
 --   which is built inside of VideoMode:buildFramebuffers
 -- so now I'll call this inside there right before it is made
 function VideoMode:buildColorOutputAndBlitScreenObj()

@@ -704,9 +704,12 @@ function AppVideo:initVideo()
 			) * (.1 + .9 * (i / 16)^2))
 		end
 
+		-- generate our gaussian blur kernel weights
 		self.ssaoSampleWeights = table()
 		local halfRadius = 5
 		local sum = 0
+		-- on one hand, using halfRadius/2 is nice
+		-- on the other hand, sqrt(3) coincides with the binomial distribution that matches fibonacci row 11
 		local sigma = math.sqrt(3)
 		for i=1,halfRadius do
 			local w = math.exp(-(i-1)^2 / (2 * sigma^2))
@@ -4006,6 +4009,8 @@ function AppVideo:flushToFinalRGB(writeBackToVideoModeFB)
 --DEBUG:print('flushToFinalRGB writeBackToVideoModeFB='..tostring(writeBackToVideoModeFB))
 	local ram = self.ram
 
+	gl.glDisable(gl.GL_DEPTH_TEST)
+
 	local videoMode =
 		self.activeMenu
 		and self.videoModes[255]
@@ -4306,7 +4311,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		-- which palette to use? first?  extra RAM var to specify?
 		-- how about whatevers selected as the active palette at end of frame?
 		-- for mode-1 8bpp-indexed video mode - we will need to flush the palette as well, before every blit too
-		local sceneObj = videoMode.blitScreenApplyLightObj
+		local sceneObj = videoMode.applyLightCalcsBlitObj
 		sceneObj.texs[1] = finalRGBTex
 		sceneObj.texs[2] = videoMode.framebufferPosTex
 		sceneObj.texs[3] = calcLightPP:cur()
@@ -4521,6 +4526,7 @@ gl.glDepthMask(gl.GL_TRUE)
 	self.drawProjMatForLighting:setIdent()
 
 	-- clear the depth too?
+	gl.glEnable(gl.GL_DEPTH_TEST)
 
 --DEBUG:print'flushToFinalRGB done'
 end
