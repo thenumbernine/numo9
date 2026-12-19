@@ -25,7 +25,7 @@ local float_3 = ffi.typeof'float[3]'
 local float_4 = ffi.typeof'float[4]'
 
 
-local version = table{1,4,15}
+local version = table{1,4,16}
 
 --[[
 before in the name of FC i was doing 1-byte major/minor/patch
@@ -346,7 +346,8 @@ local maxLights = 256
 local Light = struct{
 	name = 'Light',
 	fields = {
-		{name='enabled', type=uint8_t},			-- bitflags of LIGHT_ENABLED_*
+		{name='enabled', type=uint16_t},		-- bitflags of LIGHT_ENABLED_*
+		{name='hitNextIndex', type=uint16_t},	-- next-index to use if the light hit the fragment.  for cascading-shadowmaps ... if the light shadowmap test fails then increment.  if it passes then go to this value (to skip multiple cascading volumes per one light)
 		{name='region', type=uint16_t_4},		-- region in the lightmap texture
 		{name='ambientColor', type=float_3},	-- rgb
 		{name='diffuseColor', type=float_3},	-- or "albedo" or whatever.  rgb.
@@ -363,7 +364,7 @@ print('local lightStructSize = '..('0x%02x'):format(ffi.sizeof'Light'))
 for name,ctype in Light:fielditer() do	-- TODO struct iterable fields ...
 	local offset = ffi.offsetof(Light, name)
 	local size = ffi.sizeof(ctype)
-	print('local light'
+	print('Lights.light'
 		..name:sub(1,1):upper()..name:sub(2)..'Offset'
 		..' = '..('0x%02x'):format(offset)
 		..' -- size='..('0x%02x'):format(size)

@@ -200,7 +200,7 @@ typedef struct calcLightBlit_light_t {
 	vec4f negViewDir;           // negative-z-axis of inverse-view-matrix of the light
 	vec2f cosAngleRange;        // cosine(outer angle), 1 / (cosine(inner angle) - cosine(outer angle)) = {0,1}
 	int32_t enabled;
-	int32_t padding;
+	int32_t hitNextIndex;
 } calcLightBlit_light_t;
 ]]
 --DEBUG:print("ffi.sizeof'calcLightBlit_light_t'", ffi.sizeof'calcLightBlit_light_t')
@@ -777,15 +777,16 @@ uniform <?=videoMode.calcSSAOPP:cur():getGLSLSamplerType()?> calcSSAOTex;
 
 struct Light_t {
 	mat4 viewProjMat;	// used for light depth coord transform, and for determining the light pos
-	vec4 region;	// uint16_t[4] x y w h / (lightmapWidth, lightmapHeight)
-	vec3 ambientColor;// per light ambient (is attenuated, so its diffuse without dot product dependency).
-	vec3 diffuseColor;// = vec3(1., 1., 1.);
-	vec4 specularColor;// = vec3(.6, .5, .4, 30.);	// w = shininess
-	vec3 distAtten;	// vec3(const, linear, quadratic) attenuation
-	vec3 viewPos;	// translation components of inverse-view-matrix of the light
+	vec4 region;		// uint16_t[4] x y w h / (lightmapWidth, lightmapHeight)
+	vec3 ambientColor;	// per light ambient (is attenuated, so its diffuse without dot product dependency).
+	vec3 diffuseColor;	// = vec3(1., 1., 1.);
+	vec4 specularColor;	// = vec3(.6, .5, .4, 30.);	// w = shininess
+	vec3 distAtten;		// vec3(const, linear, quadratic) attenuation
+	vec3 viewPos;		// translation components of inverse-view-matrix of the light
 	vec3 negViewDir;	// negative-z-axis of inverse-view-matrix of the light
 	vec2 cosAngleRange;	// cosine(outer angle), 1 / (cosine(inner angle) - cosine(outer angle)) = {0,1}
-	int enabled;
+	int enabled;		// enabled-flags
+	int hitNextIndex;	// next light index on light pass.  used for CSM
 };
 
 // spirv doesn't support binding,
@@ -849,8 +850,10 @@ void main() {
 		// start off with scene ambient
 		fragColor = vec4(lightAmbientColor.xyz, 1.);
 
-		for (int lightIndex = 0; lightIndex < numLights; ++lightIndex) {
+		int nextLightIndex = 1;
+		for (int bailoutCounter = 0, lightIndex = 0; bailoutCounter < numLights; ++bailoutCounter, lightIndex = nextLightIndex) {
 			int lightEnabled = lights[lightIndex].enabled;
+			nextLightIndex = lightIndex + 1;	// by default consider the next light as well
 			if (0 == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>)) continue;
 
 			// this has to be calc'd here instead of in lightUpdateCalcs
@@ -863,11 +866,14 @@ void main() {
 			// see if we are testing front or back only
 			int lightFrontBack = lightEnabled & <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT | ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>;
 			if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT?>) {
-				if (cosNormalToLightAngle < 0.) continue;
+				if (cosNormalToLightAngle < 0.) {
+					continue;
+				}
 			} else if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>) {
-				if (cosNormalToLightAngle > 0.) continue;
+				if (cosNormalToLightAngle > 0.) {
+					continue;
+				}
 			}
-
 
 			if (calcFromLightMap) {
 				vec4 lightClipCoord = lights[lightIndex].viewProjMat * worldCoord;
@@ -922,7 +928,6 @@ if (debugDraw == 4) {	// debug show the first light buffer
 			if (!calcFromLights) {
 				fragColor.xyz += vec3(1., 1., 1.);
 			} else {
-#if 1 // diffuse & specular with the world space surface normal
 				vec3 viewDir = normalize(drawViewPos - worldCoord.xyz);
 
 				// TODO front vs back face light flags...
@@ -970,10 +975,11 @@ if (debugDraw == 4) {	// debug show the first light buffer
 
 					// apply bumpmap lighting
 					fragColor.xyz += lightColor * atten;
+
+					// if we did get a hit on this light at this fragment
+					// then skip past any possible CSM batch
+					nextLightIndex = lights[lightIndex].hitNextIndex;
 				}
-#else	// plain
-				fragColor.xyz += vec3(.9, .9, .9);
-#endif
 			}
 		}
 	}

@@ -25,19 +25,23 @@ do
 	-- or some kind of reflection access for the structs
 	-- I really don't want to expose pointers to the ROM API layer ...
 	Lights.lightStructSize = 0xc8
-	Lights.lightEnabledOffset = 0x00 -- size=0x01 type=unsigned char
-	Lights.lightRegionOffset = 0x02 -- size=0x08 type=unsigned short [4]
+	Lights.lightEnabledOffset = 0x00 -- size=0x02 type=unsigned short
+	Lights.lightHitNextIndex = 0x02 -- size=0x02 type=unsigned short
+	Lights.lightRegionOffset = 0x04 -- size=0x08 type=unsigned short [4]
 	Lights.lightAmbientColorOffset = 0x0c -- size=0x0c type=float [3]
 	Lights.lightDiffuseColorOffset = 0x18 -- size=0x0c type=float [3]
 	Lights.lightSpecularColorOffset = 0x24 -- size=0x10 type=float [4]
 	Lights.lightDistAttenOffset = 0x34 -- size=0x0c type=float [3]
 	Lights.lightCosAngleRangeOffset = 0x40 -- size=0x08 type=float [2]
-	Lights.lightViewMatOffset = 0x48 -- size=0x40 type=float [16]
-	Lights.lightProjMatOffset = 0x88 -- size=0x40 type=float [16]
+	Lights.lightViewMatOffset = 0x48 -- size=0x40 type=union vec4x4fcol
+	Lights.lightProjMatOffset = 0x88 -- size=0x40 type=union vec4x4fcol
+
 
 	-- values of lightEnabledOffset, also in numo9/rom.lua:
 	Lights.LIGHT_ENABLED_UPDATE_DEPTH_TEX = 1
-	Lights.LIGHT_ENABLED_UPDATE_CALCS = 2
+	Lights.LIGHT_ENABLED_UPDATE_CALCS_FRONT = 2
+	Lights.LIGHT_ENABLED_UPDATE_CALCS_BACK = 4
+	Lights.LIGHT_ENABLED_OUTSIDE_CLIP = 8
 
 
 	-- TODO rect allocator
@@ -95,7 +99,10 @@ do
 	end
 
 	local sunlight = Lights.sunlight := {
-		lightEnableFlags = 7,
+		lightEnableFlags =
+			Lights.LIGHT_ENABLED_UPDATE_DEPTH_TEX
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_FRONT
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_BACK,
 		yaw = 45,
 		pitch = 45,
 		ambient = vec3(0,0,0),
@@ -128,10 +135,10 @@ do
 		matrot(-math.rad(sunlight.pitch), 1, 0, 0, viewMatrixIndex)	-- initial view angle is straight down ...
 		-- cam starts looking along y+ so 45 to the right
 		matrot(-math.rad(-sunlight.yaw), 0, 0, 1, viewMatrixIndex)
+-- [[
 		local fwdx = -peekf(ramaddr'viewMat' + 2*4)	 	-- -.5
 		local fwdy = -peekf(ramaddr'viewMat' + 6*4)		-- .5
 		local fwdz = -peekf(ramaddr'viewMat' + 10*4)	-- -math.sqrt(2)
--- [[
 		-- position the light a way from the center.
 		-- ortho can do +- z ranges, but the light calcs still look at light view mat pos
 		-- a TODO could be using a lightpos vec4 instead of calculating it from the light view matrix
@@ -144,7 +151,12 @@ do
 			viewMatrixIndex)
 --]]
 
-		poke(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations
+		pokew(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations
+
+		-- this is the next light
+		-- unless this light is part of a cascading-shadowmap batch
+		-- then it's the index of the light after the batch (or numLights if the batch is last)
+		pokew(lightAddr + self.lightHitNextIndex, self.count)
 
 		memcpy(lightAddr + self.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + self.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
@@ -180,7 +192,10 @@ do
 	-- static, singleton, class for object
 	local MakeLight = class()
 	Lights.MakeLight = MakeLight
-	MakeLight.lightEnableFlags = 7
+	MakeLight.lightEnableFlags =
+			Lights.LIGHT_ENABLED_UPDATE_DEPTH_TEX
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_FRONT
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_BACK
 	MakeLight.znear = .01
 	MakeLight.zfar = 10
 	MakeLight.ambient = vec3(.4, .3, .2)
@@ -201,7 +216,7 @@ do
 			if lightAddr then
 				-- TODO using mat for our light math causes tri buf flushes and mat dirty bit flags ... meh?
 
-				poke(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)
+				pokew(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)
 				-- subimage/viewport on the lightmap
 				pokew(lightAddr + Lights.lightRegionOffset, lx)
 				pokew(lightAddr + Lights.lightRegionOffset+2, ly)
@@ -287,7 +302,10 @@ do
 	-- TODO spotlight angle attenuation (min/max angle)
 	local MakeSpotLight = class()
 	Lights.MakeSpotLight = MakeSpotLight
-	MakeSpotLight.lightEnableFlags = 7	-- 1 = enable, 2 = front, 4 = back
+	MakeSpotLight.lightEnableFlags =
+			Lights.LIGHT_ENABLED_UPDATE_DEPTH_TEX
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_FRONT
+			| Lights.LIGHT_ENABLED_UPDATE_CALCS_BACK
 	MakeSpotLight.znear = .01
 	MakeSpotLight.zfar = 10
 	MakeSpotLight.ambient = vec3(.4, .3, .2)
@@ -326,7 +344,7 @@ do
 
 		mattrans(-x, -y, -z, viewMatrixIndex)
 
-		poke(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)		-- light is enabled for depth-write and for surface-calculations
+		pokew(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)		-- light is enabled for depth-write and for surface-calculations
 
 		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
