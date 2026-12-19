@@ -120,6 +120,10 @@ do
 		local lightAddr, lx, ly, lw, lh = Lights:new(self.lightmapWidthInSubRegions, self.lightmapHeightInSubRegions)
 		if not lightAddr then return end
 
+--		local fwdx = -peekf(ramaddr'viewMat' + 2*4)
+--		local fwdy = -peekf(ramaddr'viewMat' + 6*4)
+--		local fwdz = -peekf(ramaddr'viewMat' + 10*4)
+
 		-- TODO using mat for our light math causes tri buf flushes and mat dirty bit flags ... meh?
 		matpush(projMatrixIndex)
 		matpush(viewMatrixIndex)	-- push the view mat
@@ -129,27 +133,18 @@ do
 		matortho(-orthoSize, orthoSize, -orthoSize, orthoSize, znear, zfar)	-- projMatrixIndex by default
 
 		matident(viewMatrixIndex)
+
 		-- negative rotation because inverse for view transform
 		-- angle starts looking down i.e. towards z- (cuz opengl)
 		-- tilting up 45 degrees means its still tilted at a pitch down of 45 degrees.
+
+		mattrans(-center.x, -center.y, -center.z, viewMatrixIndex)
+		--mattrans(0, 0, -orthoSize, viewMatrixIndex)
+
 		matrot(-math.rad(sunlight.pitch), 1, 0, 0, viewMatrixIndex)	-- initial view angle is straight down ...
 		-- cam starts looking along y+ so 45 to the right
 		matrot(-math.rad(-sunlight.yaw), 0, 0, 1, viewMatrixIndex)
--- [[
-		local fwdx = -peekf(ramaddr'viewMat' + 2*4)	 	-- -.5
-		local fwdy = -peekf(ramaddr'viewMat' + 6*4)		-- .5
-		local fwdz = -peekf(ramaddr'viewMat' + 10*4)	-- -math.sqrt(2)
-		-- position the light a way from the center.
-		-- ortho can do +- z ranges, but the light calcs still look at light view mat pos
-		-- a TODO could be using a lightpos vec4 instead of calculating it from the light view matrix
-		-- this would provide better directional lights (set w=0)
-		--  but would mean more redundant variables for the cart programmer to correlate.
-		mattrans(
-			-(center.x - orthoSize * fwdx),
-			-(center.y - orthoSize * fwdy),
-			-(center.z - orthoSize * fwdz),
-			viewMatrixIndex)
---]]
+
 
 		pokew(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations
 
@@ -186,6 +181,8 @@ do
 		pokew(lightAddr + self.lightRegionOffset+2, ly)
 		pokew(lightAddr + self.lightRegionOffset+4, lw)
 		pokew(lightAddr + self.lightRegionOffset+6, lh)
+
+		return lightAddr
 	end
 
 
