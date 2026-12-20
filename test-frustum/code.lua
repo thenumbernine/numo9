@@ -6,30 +6,36 @@ local getScreenSize = require 'numo9.screen'.getScreenSize
 local range = require 'ext.range'
 local Lights = require 'numo9.lights'
 
-local zn, zf = 1, 100
-local zo = 10
-local viewDist = 2
-local viewAlt = 2
+zn, zf = 1, 100
+zo = 10
+viewDist = 2
+viewAlt = 2
 
---local HD2DFlags = 0	-- nah
---local HD2DFlags = 1 | 4	-- ssao only (TODO does it work without the rest of lighting?)
-local HD2DFlags = 0x3f
+--HD2DFlags = 0	-- nah
+--HD2DFlags = 1 | 4	-- ssao only (TODO does it work without the rest of lighting?)
+HD2DFlags = 0x3f
+useCSM = false
 
 pokef(ramaddr'ssaoInfluence', 1.5)
 
 math.randomseed(tstamp())
 
-local modeIndex = 2
-local modes = range(0,49):append{255}
+modes = range(0,49):append{255}
+--modeIndex = 0	-- rgb565
+--modeIndex = 1	-- 8bppindexed ... shows garbage ofc without quantizing
+--modeIndex = 2	-- rgb332
+modeIndex = #modes-1-- rgb565 native-resolution
+mode(modes[modeIndex+1])
+
 
 -- divided into 180'.  flip the sprite to get the other 180'
-local spriteIndexForAngle = {
+spriteIndexForAngle = {
 	0, 4, 8, 12,
 	128+0, 128+4, 128+8, 128+12,
 	256+0, 256+4, 256+8, 256+12,
 }
 
-local karts = table()
+karts = table()
 for i=1,10 do
 	karts:insert{
 		x = math.random()*20,
@@ -37,7 +43,7 @@ for i=1,10 do
 		angle = math.random()*math.pi*2,
 	}
 end
-local player = karts[1]
+player = karts[1]
 player.angle = math.pi / 4
 player.x = 0 --viewDist * math.cos(player.angle)
 player.y = 0 --viewDist * math.sin(player.angle)
@@ -136,6 +142,78 @@ tiltUpAngle = 90:
 
 	poke(ramaddr'HD2DFlags', HD2DFlags)
 
+	-- NOTICE you must setup lights BEFORE rendering geometry or else the lightmap view matrices will be *one frame* out of sync (and you'll notice with any motion)
+	--[[
+	Lights:beginFrame()
+	Lights.sunlight.znear = -10
+	Lights.sunlight.zfar = 10
+	Lights.sunlight.distance = 0
+	Lights.sunlight.pitch = 90
+	Lights.sunlight.yaw = -math.deg(player.angle)	-- oh yeah this is x-flipped, so negative it
+	Lights:makeSunLight(3, player.x, player.y, 0)
+	Lights:endFrame()
+	--]]
+	-- [[ manually
+	local viewMatrixIndex = require 'numo9.matstack'.viewMatrixIndex
+	local projMatrixIndex = require 'numo9.matstack'.projMatrixIndex
+
+	-- push the view & proj mats so I can use their functionality for setting up the lighting mats
+	matpush(projMatrixIndex)
+	matpush(viewMatrixIndex)
+
+	local lights = {
+		{orthoSize=4, dist=2},
+		{orthoSize=8, dist=2+4+2},
+		{orthoSize=16, dist=2+4+8},
+	}
+	pokew(ramaddr'numLights', #lights)
+	for i,light in ipairs(lights) do
+
+		matident(viewMatrixIndex)
+		matrot(-player.angle, 0, 0, 1, viewMatrixIndex)
+		--matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
+		mattrans(
+			-(player.x + light.dist * fwdx),
+			-(player.y + light.dist * fwdy),
+			0,
+			viewMatrixIndex)
+
+		matident(projMatrixIndex)
+		matortho(-light.orthoSize, light.orthoSize, -light.orthoSize, light.orthoSize, -10, 10)	-- projMatrixIndex by default
+
+		local lightAddr = Lights.lightsAddr + (i-1)*Lights.lightStructSize
+		pokew(lightAddr + Lights.lightEnabledOffset, 7)
+		pokew(lightAddr + Lights.lightHitIncIndexOffset, useCSM and #lights-i or 0)		-- set up CSM to skip to the end of our multiple sunlights if we get a lighting hit
+		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
+		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
+
+		pokef(ramaddr'lightAmbientColor', .1)
+		pokef(ramaddr'lightAmbientColor'+4, .1)
+		pokef(ramaddr'lightAmbientColor'+8, .1)
+		-- TODO ... why does this have to be 1,1,1?  I guess everything is flat so...
+		-- but nah it really looks like diffuse is ignored over ambient...
+		pokef(lightAddr + Lights.lightAmbientColorOffset, .5)
+		pokef(lightAddr + Lights.lightAmbientColorOffset+4, .5)
+		pokef(lightAddr + Lights.lightAmbientColorOffset+8, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset+4, .5)
+		pokef(lightAddr + Lights.lightDiffuseColorOffset+8, .5)
+		pokef(lightAddr + Lights.lightSpecularColorOffset, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+4, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+8, 0)
+		pokef(lightAddr + Lights.lightSpecularColorOffset+12, 5)
+		pokef(lightAddr + Lights.lightDistAttenOffset, 1)
+		pokef(lightAddr + Lights.lightDistAttenOffset+4, 0)
+		pokef(lightAddr + Lights.lightDistAttenOffset+8, 0)
+		--pokef(lightAddr + Lights.lightCosAngleRangeOffset, 1)
+		--pokef(lightAddr + Lights.lightCosAngleRangeOffset+4, -1)
+	end
+
+	matpop(viewMatrixIndex)
+	matpop(projMatrixIndex)
+	--]]
+
+
 	--[[ should be centered in [-10,10]^2 ortho or in FOV=45' at z=10 frustum
 	ellib(-5,-5,10,10,0xfc)
 	rectb(-5,-5,10,10,0xfc)
@@ -198,77 +276,8 @@ tiltUpAngle = 90:
 	end
 	--]]
 
-	--[[
-	Lights:beginFrame()
-	Lights.sunlight.znear = -10
-	Lights.sunlight.zfar = 10
-	Lights.sunlight.distance = 0
-	Lights.sunlight.pitch = 90
-	Lights.sunlight.yaw = -math.deg(player.angle)	-- oh yeah this is x-flipped, so negative it
-	Lights:makeSunLight(3, player.x, player.y, 0)
-	Lights:endFrame()
-	--]]
-	-- [[ manually
-	local viewMatrixIndex = require 'numo9.matstack'.viewMatrixIndex
-	local projMatrixIndex = require 'numo9.matstack'.projMatrixIndex
-
-	matpush(projMatrixIndex)
-	matpush(viewMatrixIndex)	-- push the view mat
-
-	local numLights = 4
-	local lights = {
-		{orthoSize=4, dist=2},
-		{orthoSize=8, dist=2+4+2},
-		{orthoSize=16, dist=2+4+8},
-	}
-	pokew(ramaddr'numLights', #lights)
-	for i,light in ipairs(lights) do
-
-		matident(viewMatrixIndex)
-		matrot(-player.angle, 0, 0, 1, viewMatrixIndex)
-		--matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
-		mattrans(
-			-(player.x + light.dist * fwdx),
-			-(player.y + light.dist * fwdy),
-			0,
-			viewMatrixIndex)
-
-		matident(projMatrixIndex)
-		matortho(-light.orthoSize, light.orthoSize, -light.orthoSize, light.orthoSize, -10, 10)	-- projMatrixIndex by default
-
-		local lightAddr = Lights.lightsAddr + (i-1)*Lights.lightStructSize
-		pokew(lightAddr + Lights.lightEnabledOffset, 7)
-		pokew(lightAddr + Lights.lightHitIncIndexOffset, numLights-i)
-		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
-		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
-
-		pokef(ramaddr'lightAmbientColor', .1)
-		pokef(ramaddr'lightAmbientColor'+4, .1)
-		pokef(ramaddr'lightAmbientColor'+8, .1)
-		-- TODO ... why does this have to be 1,1,1?  I guess everything is flat so...
-		-- but nah it really looks like diffuse is ignored over ambient...
-		pokef(lightAddr + Lights.lightAmbientColorOffset, .5)
-		pokef(lightAddr + Lights.lightAmbientColorOffset+4, .5)
-		pokef(lightAddr + Lights.lightAmbientColorOffset+8, .5)
-		pokef(lightAddr + Lights.lightDiffuseColorOffset, .5)
-		pokef(lightAddr + Lights.lightDiffuseColorOffset+4, .5)
-		pokef(lightAddr + Lights.lightDiffuseColorOffset+8, .5)
-		pokef(lightAddr + Lights.lightSpecularColorOffset, 0)
-		pokef(lightAddr + Lights.lightSpecularColorOffset+4, 0)
-		pokef(lightAddr + Lights.lightSpecularColorOffset+8, 0)
-		pokef(lightAddr + Lights.lightSpecularColorOffset+12, 5)
-		pokef(lightAddr + Lights.lightDistAttenOffset, 1)
-		pokef(lightAddr + Lights.lightDistAttenOffset+4, 0)
-		pokef(lightAddr + Lights.lightDistAttenOffset+8, 0)
-		--pokef(lightAddr + Lights.lightCosAngleRangeOffset, 1)
-		--pokef(lightAddr + Lights.lightCosAngleRangeOffset+4, -1)
-	end
-
-	matpop(viewMatrixIndex)
-	matpop(projMatrixIndex)
-	--]]
-
 	flushHD2D()
+	cls(nil, true)
 	poke(ramaddr'HD2DFlags', 0)
 
 	local spd = .2
