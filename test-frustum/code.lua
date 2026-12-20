@@ -14,7 +14,7 @@ viewAlt = 2
 --HD2DFlags = 0	-- nah
 --HD2DFlags = 1 | 4	-- ssao only (TODO does it work without the rest of lighting?)
 HD2DFlags = 0x3f
-useCSM = false
+useCSM = true
 
 pokef(ramaddr'ssaoInfluence', 1.5)
 
@@ -171,7 +171,7 @@ tiltUpAngle = 90:
 
 		matident(viewMatrixIndex)
 		matrot(-player.angle, 0, 0, 1, viewMatrixIndex)
-		--matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
+		matrot(-math.rad(45), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
 		mattrans(
 			-(player.x + light.dist * fwdx),
 			-(player.y + light.dist * fwdy),
@@ -183,7 +183,7 @@ tiltUpAngle = 90:
 
 		local lightAddr = Lights.lightsAddr + (i-1)*Lights.lightStructSize
 		pokew(lightAddr + Lights.lightEnabledOffset, 7)
-		pokew(lightAddr + Lights.lightHitIncIndexOffset, useCSM and #lights-i or 0)		-- set up CSM to skip to the end of our multiple sunlights if we get a lighting hit
+		pokew(lightAddr + Lights.lightHitIncIndexOffset, useCSM and #lights-i+1 or 0)		-- set up CSM to skip to the end of our multiple sunlights if we get a lighting hit
 		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
 
@@ -311,5 +311,8 @@ tiltUpAngle = 90:
 	end
 	if btn'r' then
 		viewOfs += .05
+	end
+	if btnp'l2' then
+		useCSM = not useCSM
 	end
 end
