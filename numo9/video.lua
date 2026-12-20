@@ -1690,7 +1690,7 @@ function AppVideo:resetVideo()
 	ram.numLights = 1
 	for i=0,maxLights-1 do
 		ram.lights[i].enabled = i==0 and 7 or 0	-- enable light #1 by default (just like GL1.0 days...)
-		ram.lights[i].hitNextIndex = i+1	-- next light after CSM batch.  maybe i'll have zero default to the next light or something? idk.
+		ram.lights[i].hitIncIndex = 0	-- how much to inc if hit, used for CSM batching.
 
 		ram.lights[i].region[0] = 0
 		ram.lights[i].region[1] = 0
@@ -4252,7 +4252,7 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 --DEBUG:print('updating uniforms for light', i, 'enabled', light.enabled)
 			-- only pass the enabled flags that the shader will use, so I can zero test without an & operation every fragment
 			fragUniLight.enabled = light.enabled
-			fragUniLight.hitNextIndex = light.hitNextIndex
+			fragUniLight.hitIncIndex = light.hitIncIndex
 
 			fragUniLight.region.x = tonumber(light.region[0]) / tonumber(ram.lightmapWidth)
 			fragUniLight.region.y =	tonumber(light.region[1]) / tonumber(ram.lightmapHeight)

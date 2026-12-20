@@ -199,8 +199,8 @@ typedef struct calcLightBlit_light_t {
 	vec4f viewPos;              // translation components of inverse-view-matrix of the light
 	vec4f negViewDir;           // negative-z-axis of inverse-view-matrix of the light
 	vec2f cosAngleRange;        // cosine(outer angle), 1 / (cosine(inner angle) - cosine(outer angle)) = {0,1}
-	int32_t enabled;
-	int32_t hitNextIndex;
+	uint32_t enabled;
+	uint32_t hitIncIndex;
 } calcLightBlit_light_t;
 ]]
 --DEBUG:print("ffi.sizeof'calcLightBlit_light_t'", ffi.sizeof'calcLightBlit_light_t')
@@ -213,7 +213,7 @@ typedef struct calcLightBlit_fragUni_t {
 	// lighting variables in RAM:
 
 	vec3f lightAmbientColor;	// overall ambient level
-	int32_t numLights;
+	uint32_t numLights;
 
 	vec3f drawViewPos;
 	int debugDraw;
@@ -785,8 +785,8 @@ struct Light_t {
 	vec3 viewPos;		// translation components of inverse-view-matrix of the light
 	vec3 negViewDir;	// negative-z-axis of inverse-view-matrix of the light
 	vec2 cosAngleRange;	// cosine(outer angle), 1 / (cosine(inner angle) - cosine(outer angle)) = {0,1}
-	int enabled;		// enabled-flags
-	int hitNextIndex;	// next light index on light pass.  used for CSM
+	uint enabled;		// enabled-flags
+	uint hitIncIndex;	// how much to increment index upon light hitting fragment.  used for CSM.
 };
 
 // spirv doesn't support binding,
@@ -799,7 +799,7 @@ layout(std140 /*, binding=0 */) uniform fragBlock {
 	// lighting variables in RAM:
 
 	vec3 lightAmbientColor;	// overall ambient level
-	int numLights;
+	uint numLights;
 
 	vec3 drawViewPos;
 	int debugDraw;
@@ -850,14 +850,9 @@ void main() {
 		// start off with scene ambient
 		fragColor = vec4(lightAmbientColor.xyz, 1.);
 
-		int nextLightIndex = 1;
-		for (int bailoutCounter = 0, lightIndex = 0;
-			bailoutCounter < numLights && lightIndex < numLights;
-			++bailoutCounter, lightIndex = nextLightIndex
-		) {
-			int lightEnabled = lights[lightIndex].enabled;
-			nextLightIndex = lightIndex + 1;	// by default consider the next light as well
-			if (0 == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>)) continue;
+		for (uint lightIndex = 0; lightIndex < numLights; lightIndex++) {
+			uint lightEnabled = lights[lightIndex].enabled;
+			if (0u == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>u)) continue;
 
 			// this has to be calc'd here instead of in lightUpdateCalcs
 			// so that I can determine if the light is shining on the front or back face
@@ -867,12 +862,12 @@ void main() {
 			float cosNormalToLightAngle = dot(surfaceToLightNormalized, normalizedWorldNormal);
 
 			// see if we are testing front or back only
-			int lightFrontBack = lightEnabled & <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT | ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>;
-			if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT?>) {
+			uint lightFrontBack = lightEnabled & <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT | ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>u;
+			if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_FRONT?>u) {
 				if (cosNormalToLightAngle < 0.) {
 					continue;
 				}
-			} else if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>) {
+			} else if (lightFrontBack == <?=ffi.C.LIGHT_ENABLED_UPDATE_CALCS_BACK?>u) {
 				if (cosNormalToLightAngle > 0.) {
 					continue;
 				}
@@ -887,7 +882,7 @@ void main() {
 					&& all(lessThanEqual(lightClipCoord.xyz, vec3(lightClipCoord.w, lightClipCoord.w, lightClipCoord.w)))
 				)) {
 					// flag for light-on-clip vs shadow-on-clip
-					if (0 == (lightEnabled & <?=ffi.C.LIGHT_ENABLED_OUTSIDE_CLIP?>)) {
+					if (0u == (lightEnabled & <?=ffi.C.LIGHT_ENABLED_OUTSIDE_CLIP?>u)) {
 						continue;
 					}
 					// otherwise ... oob lightmap, skip the shadow depth testing
@@ -981,7 +976,7 @@ if (debugDraw == 4) {	// debug show the first light buffer
 
 					// if we did get a hit on this light at this fragment
 					// then skip past any possible CSM batch
-					nextLightIndex = lights[lightIndex].hitNextIndex;
+					lightIndex += lights[lightIndex].hitIncIndex;
 				}
 			}
 		}

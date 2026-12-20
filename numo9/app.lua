@@ -340,10 +340,10 @@ function App:initGL()
 			-- oh yeah i flipped the framebuffer
 			y = height-1-y
 			if fbRAM.ctype == uint16_t then	-- 16bpp rgb565
-				local addr = self.currentVideoMode.framebufferRAM.addr + 2 * (x + width * y)
+				local addr = self.currentVideoMode.framebufferRAM.addr + ((x + width * y) << 1)
 				self:net_pokew(addr, color)
 			else	-- 8bpp indexed or 8bpp rgb332
-				local addr = self.currentVideoMode.framebufferRAM.addr + x + width * y
+				local addr = self.currentVideoMode.framebufferRAM.addr + (x + width * y)
 				self:net_poke(addr, color)
 			end
 		end,
@@ -359,10 +359,10 @@ function App:initGL()
 			-- oh yeah i flipped the framebuffer
 			y = height-1-y
 			if fbRAM.ctype == uint16_t then	-- 16bpp rgb565
-				local addr = self.currentVideoMode.framebufferRAM.addr + 2 * (x + width * y)
+				local addr = self.currentVideoMode.framebufferRAM.addr + ((x + width * y) << 1)
 				return self:peekw(addr)
 			else
-				local addr = self.currentVideoMode.framebufferRAM.addr + x + width * y
+				local addr = self.currentVideoMode.framebufferRAM.addr + (x + width * y)
 				return self:peek(addr)
 			end
 		end,

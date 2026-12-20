@@ -347,7 +347,7 @@ local Light = struct{
 	name = 'Light',
 	fields = {
 		{name='enabled', type=uint16_t},		-- bitflags of LIGHT_ENABLED_*
-		{name='hitNextIndex', type=uint16_t},	-- next-index to use if the light hit the fragment.  for cascading-shadowmaps ... if the light shadowmap test fails then increment.  if it passes then go to this value (to skip multiple cascading volumes per one light)
+		{name='hitIncIndex', type=uint16_t},	-- increment index to use if the light hit the fragment.  for cascading-shadowmaps ... if the light shadowmap test fails then increment.  if it passes then go to this value (to skip multiple cascading volumes per one light)
 		{name='region', type=uint16_t_4},		-- region in the lightmap texture
 		{name='ambientColor', type=float_3},	-- rgb
 		{name='diffuseColor', type=float_3},	-- or "albedo" or whatever.  rgb.

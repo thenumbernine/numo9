@@ -26,7 +26,7 @@ do
 	-- I really don't want to expose pointers to the ROM API layer ...
 	Lights.lightStructSize = 0xc8
 	Lights.lightEnabledOffset = 0x00 -- size=0x02 type=unsigned short
-	Lights.lightHitNextIndexOffset = 0x02 -- size=0x02 type=unsigned short
+	Lights.lightHitIncIndexOffset = 0x02 -- size=0x02 type=unsigned short
 	Lights.lightRegionOffset = 0x04 -- size=0x08 type=unsigned short [4]
 	Lights.lightAmbientColorOffset = 0x0c -- size=0x0c type=float [3]
 	Lights.lightDiffuseColorOffset = 0x18 -- size=0x0c type=float [3]
@@ -154,7 +154,7 @@ do
 		-- this is the next light
 		-- unless this light is part of a cascading-shadowmap batch
 		-- then it's the index of the light after the batch (or numLights if the batch is last)
-		pokew(lightAddr + self.lightHitNextIndexOffset, self.count)
+		pokew(lightAddr + self.lightHitIncIndexOffset, 0)
 
 		memcpy(lightAddr + self.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + self.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2

@@ -226,7 +226,7 @@ tiltUpAngle = 90:
 
 		matident(viewMatrixIndex)
 		matrot(-player.angle, 0, 0, 1, viewMatrixIndex)
-		matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
+		--matrot(math.rad(90-20), 1, 0, 0, viewMatrixIndex) -- how to tilt the sunlight...
 		mattrans(
 			-(player.x + light.dist * fwdx),
 			-(player.y + light.dist * fwdy),
@@ -238,7 +238,7 @@ tiltUpAngle = 90:
 
 		local lightAddr = Lights.lightsAddr + (i-1)*Lights.lightStructSize
 		pokew(lightAddr + Lights.lightEnabledOffset, 7)
-		pokew(lightAddr + Lights.lightHitNextIndexOffset, numLights)
+		pokew(lightAddr + Lights.lightHitIncIndexOffset, numLights-i)
 		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
 
