@@ -679,6 +679,8 @@ function AppVideo:initVideo()
 			p[1] = 255 * (math.sin(th) * 2 - 1)
 		end
 		self.ssaoUnitCircleNoiseTex = GLTex2D{
+			type = gl.GL_UNSIGNED_BYTE,
+			format = gl.GL_RG,
 			internalFormat = gl.GL_RG8,
 			magFilter = gl.GL_NEAREST,
 			minFilter = gl.GL_NEAREST,
@@ -687,6 +689,7 @@ function AppVideo:initVideo()
 				t = gl.GL_REPEAT,
 			},
 			image = image,
+			data = image.data,
 		}:unbind()
 
 		-- generate random samples throughout volume of hemisphere facing z+

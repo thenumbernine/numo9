@@ -9,13 +9,13 @@ local viewMatrixIndex = require 'numo9.matstack'.viewMatrixIndex
 local projMatrixIndex = require 'numo9.matstack'.projMatrixIndex
 local Lights = require 'numo9.lights'
 
---poke(ramaddr'HD2DFlags', 0xff & ~4)	-- lightmaps without ssao
 poke(ramaddr'HD2DFlags', 0xff)	-- full lighting
+--poke(ramaddr'HD2DFlags', 0x3f)	-- lightmaps without hdr and dof
 pokef(ramaddr'ssaoSampleRadius', .1)
---mode(255)	-- native res x RGB565
+mode(255)	-- native res x RGB565
 --mode(0)	-- 256x256xRGB565
 --mode(1)	-- 256x256x8bppIndex
-mode(2)	-- 256x256xRGB332
+--mode(2)	-- 256x256xRGB332
 
 local poly = |t, a| do
 	local s = 0
@@ -32,9 +32,9 @@ pokef(ramaddr'lightAmbientColor' + 8, .5)
 
 pokew(ramaddr'numLights', 1)			-- turn on 1 light
 Lights:beginFrame()
-Lights.MakeSpotLight.ambient:set(0,0,0)
+Lights.MakeSpotLight.ambient:set(1,1,1)
 Lights.MakeSpotLight.diffuse:set(1,1,1)
-Lights.MakeSpotLight.specular:set(1,1,1)
+Lights.MakeSpotLight.specular:set(0,0,0)
 Lights.MakeSpotLight.shininess = 10
 Lights.MakeSpotLight.distAtten:set(1,0,0)
 Lights.makeSpotLight(
@@ -42,10 +42,11 @@ Lights.makeSpotLight(
 	0,-90,	-- yaw, pitch
 	math.pi, math.pi	-- outer angle, inner angle
 )
-pokew(ramaddr'lights' + 2, 0)	-- lightmap region: use the full lightmap
-pokew(ramaddr'lights' + 4, 0)
-pokew(ramaddr'lights' + 6, peekw(ramaddr'lightmapWidth'))
-pokew(ramaddr'lights' + 8, peekw(ramaddr'lightmapHeight'))
+pokew(ramaddr'lights', 7)	-- enable lighting on front and back faces
+pokew(ramaddr'lights' + 4, 0)	-- lightmap region: use the full lightmap
+pokew(ramaddr'lights' + 6, 0)
+pokew(ramaddr'lights' + 8, peekw(ramaddr'lightmapWidth'))
+pokew(ramaddr'lights' + 10, peekw(ramaddr'lightmapHeight'))
 pokef(ramaddr'lights' + 0x40, -2)	-- angle atten
 pokef(ramaddr'lights' + 0x44, -1)
 Lights:endFrame()
