@@ -850,7 +850,7 @@ void main() {
 		// start off with scene ambient
 		fragColor = vec4(lightAmbientColor.xyz, 1.);
 
-		for (uint lightIndex = 0; lightIndex < numLights; lightIndex++) {
+		for (uint lightIndex = 0u; lightIndex < numLights; lightIndex++) {
 			uint lightEnabled = lights[lightIndex].enabled;
 			if (0u == (lightEnabled & <?=~ffi.C.LIGHT_ENABLED_UPDATE_DEPTH_TEX?>u)) continue;
 
