@@ -134,7 +134,7 @@ function EditVoxelMap:init(args)
 		local winW = menuCoordW - 4 * spriteSize.x
 		local winH = menuCoordH - 4 * spriteSize.y
 
-		local winX = 2 * spriteSize.x - (menuCoordW - 256) * .5
+		local winX = 0
 		local winY = 2 * spriteSize.y
 
 		-- TODO reroute mouse stuff ot meshPickOrbit
@@ -144,6 +144,7 @@ function EditVoxelMap:init(args)
 			pos = {winX, winY},
 			size = {winW, winH},
 			visibility = 'hidden',
+			scrollableWithWheel = true,
 			zIndex = 5,
 			events = {
 				-- TODO honestly block them all ...
