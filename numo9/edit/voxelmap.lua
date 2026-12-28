@@ -75,6 +75,9 @@ function EditVoxelMap:init(args)
 		getMeshIndex = function(tilesel)
 			return tilesel.edit.voxCurSel.mesh3DIndex
 		end,
+		getPaletteOffset = function(tilesel)
+			return self.paletteOffset
+		end,
 		onSetTile = function(tilesel)
 			local edit = tilesel.edit
 			-- update the voxCurSel tile XY
@@ -299,7 +302,8 @@ function EditVoxelMap:init(args)
 
 					app:drawVoxel(
 						self.meshPickVoxel.intval,
-						self.sheetBlobIndex
+						self.sheetBlobIndex,
+						self.paletteOffset
 					)
 					app.ram.paletteBlobIndex = pushPalBlobIndex
 
@@ -498,30 +502,7 @@ function EditVoxelMap:init(args)
 				end,
 			},
 		})
-		x = x + 6
-
-		self.voxCurSelTextField = UITextField{
-			owner = self,
-			pos = {189, 0},
-			width = 40,
-			--value = ('%08X'):format(self.voxCurSel.intval),
-			events = {
-				focus = function(target, e)
-					target.value = ('%08X'):format(self.voxCurSel.intval)
-				end,
-				change = function(target, e)
-					local result = target.value
-					result = tonumber(result, 16)
-					if result then
-						self.voxCurSel.intval = result
-						self:updateVoxCurSel()
-						self.tileSel.pos.x = self.voxCurSel.tileXOffset
-						self.tileSel.pos.y = self.voxCurSel.tileYOffset
-					end
-				end,
-			},
-		}
-		self:addChild(self.voxCurSelTextField)
+		x = x + 7
 	end
 
 	self:addChild(UICheckbox{
@@ -598,7 +579,46 @@ function EditVoxelMap:init(args)
 			end,
 		},
 	})
-	x = x + 6
+	x = x + 7
+
+	self.paletteOffsetTextField = UITextField{
+		owner = self,
+		pos = {x, y},
+		width = 16,
+		tooltip = 'palette offset',
+		events = {
+			focus = function(target, e)
+				target.value = tostring(self.paletteOffset)
+			end,
+			change = function(target, e)
+				self.paletteOffset = tonumber(target.value)
+			end,
+		},
+	}
+	self:addChild(self.paletteOffsetTextField)
+
+	self.voxCurSelTextField = UITextField{
+		owner = self,
+		pos = {189, 0},
+		width = 40,
+		--value = ('%08X'):format(self.voxCurSel.intval),
+		events = {
+			focus = function(target, e)
+				target.value = ('%08X'):format(self.voxCurSel.intval)
+			end,
+			change = function(target, e)
+				local result = target.value
+				result = tonumber(result, 16)
+				if result then
+					self.voxCurSel.intval = result
+					self:updateVoxCurSel()
+					self.tileSel.pos.x = self.voxCurSel.tileXOffset
+					self.tileSel.pos.y = self.voxCurSel.tileYOffset
+				end
+			end,
+		},
+	}
+	self:addChild(self.voxCurSelTextField)
 
 	do --if voxblob then
 		local x = 0
@@ -1102,6 +1122,12 @@ function EditVoxelMap:init(args)
 				self.paletteBlobSelect.textfield.value = tostring(v)
 			end,
 		},
+		paletteOffset = {
+			set = function(private, self, k, v)
+				private[k] = v
+				self.paletteOffsetTextField.value = tostring(v)
+			end,
+		},
 		voxCurSel = {
 			set = function(private, self, k, v)
 				private[k] = v
@@ -1124,6 +1150,7 @@ function EditVoxelMap:onCartLoad()
 	self[blobIndexField] = 0
 	self.sheetBlobIndex = 0
 	self.paletteBlobIndex = 0
+	self.paletteOffset = 0
 
 	self.drawMode = 'draw'
 	self.rectDown = nil
@@ -1256,7 +1283,8 @@ function EditVoxelMap:update()
 		app.ram.paletteBlobIndex = self.paletteBlobIndex
 		app:drawVoxelMap(
 			self[blobIndexField],
-			self.sheetBlobIndex
+			self.sheetBlobIndex,
+			self.paletteOffset
 		)
 		app.ram.paletteBlobIndex = pushPalBlobIndex
 

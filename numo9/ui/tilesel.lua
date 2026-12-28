@@ -42,6 +42,7 @@ function TileSelect:init(args)
 	self.edit = owner
 	self.onSetTile = args.onSetTile
 	self.getMeshIndex = args.getMeshIndex	-- optional, for mesh overlay
+	self.getPaletteOffset = args.getPaletteOffset	-- optional
 
 	local UIWidget = require 'numo9.ui.widget'
 	self.popup = UIWidget{
@@ -181,6 +182,11 @@ function TileSelect:init(args)
 		local owner = popup.owner
 		local app = owner.app
 
+		local paletteOffset = 0
+		if self.getPaletteOffset then
+			paletteOffset = self:getPaletteOffset()
+		end
+
 		local pushPalBlobIndex = app.ram.paletteBlobIndex
 		app.ram.paletteBlobIndex = owner.paletteBlobIndex or 0
 		app:drawQuad(
@@ -195,11 +201,11 @@ function TileSelect:init(args)
 			256,	-- tw
 			256,	-- th
 			0,		-- orientation2D
-			owner.sheetBlobIndex,
-			0,
-			-1,
-			0,
-			0xff
+			owner.sheetBlobIndex,	-- sheetIndex
+			paletteOffset,	-- paletteOffset
+			-1,		-- transparentIndex
+			0,		-- spriteBit
+			0xff	-- spriteMask
 		)
 		app.ram.paletteBlobIndex = pushPalBlobIndex
 
