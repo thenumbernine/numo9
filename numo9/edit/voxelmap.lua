@@ -394,6 +394,7 @@ function EditVoxelMap:init(args)
 			zIndex = 10,
 			-- TODO size autogen from children...
 			events = {
+				-- TOOD preventDefault on every event, and make this some flag because I'm using it more and more often
 				click = function(target, e)
 					e:preventDefault()
 				end,
@@ -711,6 +712,15 @@ function EditVoxelMap:init(args)
 			})
 			x = x + 6
 		end
+
+		self:addChild(UICheckbox{
+			owner = self,
+			pos = {x, y},
+			text = 'X',
+			tooltip = 'voxel swap',
+			valueTable = self,
+			valueKey = 'isVoxelSwapping',
+		})
 	end
 
 	local function handleMapViewMouseEvent(mapView, e)
@@ -753,6 +763,41 @@ function EditVoxelMap:init(args)
 		local pti = self.pti
 		local sideIndex = self.sideIndex
 		if not pti or not npti then return end	-- mouse-move when cursor is oob
+
+		-- see if we are handling voxel-swap...
+		if leftPress
+		and self.isVoxelSwapping
+		then
+			self.undo:pushContinuous()
+			local sx, sy, sz = voxblob:getWidth(), voxblob:getHeight(), voxblob:getDepth()
+			if 0 <= npti.x and npti.x < sx
+			and 0 <= npti.y and npti.y < sy
+			and 0 <= npti.z and npti.z < sz
+			then
+				local voxaddr = self:getVoxelDataAddr()
+				local toAddr = voxblob:getVoxelAddr(npti:unpack())
+				if toAddr then
+					local to = app:peekl(toAddr)
+					local from = self.voxCurSel.intval
+					local fromFound = 0
+					local toFound = 0
+					for i=0,sx*sy*sz-1 do
+						local addr = voxaddr + (i<<2)
+						local v = app:peekl(addr)
+						if v == from then
+							fromFound = fromFound + 1
+							app:net_pokel(addr, to)
+						elseif v == to then
+							toFound = toFound + 1
+							app:net_pokel(addr, from)
+						end
+					end
+					print('voxel swapped '..fromFound..' from, '..toFound..' to')
+				end
+			end
+			self.isVoxelSwapping = false
+			return
+		end
 
 		-- only on click?
 		-- or how about mousedown as well?
@@ -1517,9 +1562,7 @@ end
 
 function EditVoxelMap:dropper(voxblob, x,y,z)
 	local app = self.app
-	local sx = voxblob:getWidth()
-	local sy = voxblob:getHeight()
-	local sz = voxblob:getDepth()
+	local sx, sy, sz = voxblob:getWidth(), voxblob:getHeight(), voxblob:getDepth()
 
 	if x < 0 or x >= sx
 	or y < 0 or y >= sy

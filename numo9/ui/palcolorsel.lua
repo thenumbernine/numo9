@@ -311,7 +311,8 @@ function PalColorSel:refreshPopupChildren()
 							0, 0, 					-- x, y
 							spriteSheetSize.x,		-- w
 							spriteSheetSize.y-8,	-- h ... cheap trick to avoid the font row
-							self.getPaletteBlobIndex()
+							self.getPaletteBlobIndex(),
+							self.getSheetBlobIndex()
 						)
 						self.isPaletteSwapping = false
 					else

@@ -1889,10 +1889,14 @@ function AppVideo:setVideoMode(modeIndex)
 	return true
 end
 
+-- only called by numo9/ui/palcolorsel.lua
 -- exchange two colors in the palettes, and in all spritesheets,
 -- subject to some texture subregion (to avoid swapping bitplanes of things like the font)
 -- net-friendly
-function AppVideo:colorSwap(from, to, x, y, w, h, paletteBlobIndex)
+function AppVideo:colorSwap(from, to, x, y, w, h, paletteBlobIndex, sheetBlobIndex)
+	local blob = self.blobs.sheet[sheetBlobIndex+1]
+	if not blob then return end
+
 	-- TODO SORT THIS OUT
 	self:copyBlobsToROM()
 	from = math.floor(from)
@@ -1908,23 +1912,22 @@ function AppVideo:colorSwap(from, to, x, y, w, h, paletteBlobIndex)
 	h = math.clamp(h, 0, spriteSheetSize.y)
 	local fromFound = 0
 	local toFound = 0
-	-- TODO option for only swap in a specific sheet/addr
-	for _,blob in ipairs(self.blobs.sheet) do
-		local base = blob.ramgpu.addr
-		for j=y,y+h-1 do
-			for i=x,x+w-1 do
-				local addr = base + i + spriteSheetSize.x * j
-				local c = self:peek(addr)
-				if c == from then
-					fromFound = fromFound + 1
-					self:net_poke(addr, to)
-				elseif c == to then
-					toFound = toFound + 1
-					self:net_poke(addr, from)
-				end
+
+	local base = blob.ramgpu.addr
+	for j=y,y+h-1 do
+		for i=x,x+w-1 do
+			local addr = base + i + spriteSheetSize.x * j
+			local c = self:peek(addr)
+			if c == from then
+				fromFound = fromFound + 1
+				self:net_poke(addr, to)
+			elseif c == to then
+				toFound = toFound + 1
+				self:net_poke(addr, from)
 			end
 		end
 	end
+
 	-- now swap palette entries
 	local fromAddr = self.blobs.palette[1+paletteBlobIndex].addr + (from << 1)
 	local toAddr = self.blobs.palette[1+paletteBlobIndex].addr + (to << 1)
