@@ -153,16 +153,16 @@ function UIWidget:calcScreenSpaceBBox()
 	local owner = self.owner
 	local app = owner.app
 
-	-- hmm maybe rename this one
+	-- store textClipBBox ... in local coords
 	local textClipBBox = self.textClipBBox
-	textClipBBox.min.x, textClipBBox.min.y = self.pos.x, self.pos.y
+	textClipBBox.min.x, textClipBBox.min.y = 0, 0
 	textClipBBox.max.x = self.pos.x + self.size.x
 	textClipBBox.max.y = self.pos.y + self.size.y
 
 	-- store screen-space pixel positions based on current matrix transforms
 	local ssbbox = self.ssbbox
-	ssbbox.min.x, ssbbox.min.y = app:transform(textClipBBox.min.x, textClipBBox.min.y, self.zIndex, 1)
-	ssbbox.max.x, ssbbox.max.y = app:transform(textClipBBox.max.x, textClipBBox.max.y, self.zIndex, 1)
+	ssbbox.min.x, ssbbox.min.y = app:transform(self.pos.x, self.pos.y, self.zIndex, 1)
+	ssbbox.max.x, ssbbox.max.y = app:transform(self.pos.x + self.size.x, self.pos.y + self.size.y, self.zIndex, 1)
 end
 
 function UIWidget:drawRecurse(root)

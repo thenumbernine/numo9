@@ -21,13 +21,15 @@ function UILabel:draw()
 
 	UILabel.super.draw(self)
 
-	self.size.x = app:drawMenuText(
+	local textWidth = app:drawMenuText(
 		self.text,
 		0, 0,
 		self.fgColorIndex, self.bgColorIndex,
 		nil, nil,
-		nil--self.textClipRect
+		self.textClipBBox
 	)
+	--self.size.x = textWidth
+	self.size.x = 5 * #self.text
 	self.size.y = spriteSize.y
 end
 

@@ -123,18 +123,19 @@ local function drawPlus3D(app, x, y, z, sx, sy, sz, color)
 	sy = sy or .5
 	sz = sz or .5
 	color = color or 12
+	local thickness = 2
 	app:drawSolidLine3D(
 		x - sx, y, z,
 		x + sx, y, z,
-		color, 1, app.paletteMenuTex)
+		color, thickness, app.paletteMenuTex)
 	app:drawSolidLine3D(
 		x, y - sy, z,
 		x, y + sy, z,
-		color, 1, app.paletteMenuTex)
+		color, thickness, app.paletteMenuTex)
 	app:drawSolidLine3D(
 		x, y, z - sz,
 		x, y, z + sz,
-		color, 1, app.paletteMenuTex)
+		color, thickness, app.paletteMenuTex)
 end
 
 local function readvec(v)

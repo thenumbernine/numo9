@@ -48,10 +48,11 @@ function UIButton:draw()
 		0, 0,
 		fg, bg,
 		nil, nil,
-		nil--self.textClipRect
+		self.textClipBBox
 	)
 
-	self.size.x = textWidth	-- or just use pos + size?
+	--self.size.x = textWidth	-- or just use pos + size?
+	self.size.x = 5 * #self.text
 	self.size.y = spriteSize.y
 end
 

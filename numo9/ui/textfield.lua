@@ -155,7 +155,7 @@ function UITextField:draw(...)
 		-5*firstCharPos, 0,	-- x, y
 		fg, bg,				-- fg, bg
 		nil, nil,			-- scaleY, scaleY
-		nil--self.textClipBBox	-- clip rect
+		self.textClipBBox	-- clip rect
 	)
 
 	if isActive

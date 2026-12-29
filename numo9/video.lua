@@ -3090,15 +3090,17 @@ function AppVideo:drawTextCommon(
 		local good = true
 		if clipRect then
 			-- bail out early for newline beneath bottom clip?
-			-- that'll ruin the feedback mechanism of returning the final width (or final coordinate?)
 			-- but it goes a lot faster for menu text
 			if y >= clipRect.max.y
 			-- no newlines?  do the same for x ...
 			or x >= clipRect.max.x
-			then break end
+			then
+				break	-- bail out early = ruins feedback (used for determining button/label width)
+				--good = false	-- just skips draw
+			end
 
-			if xR <= clipRect.min.x
-			or yR <= clipRect.min.y
+			if xR < clipRect.min.x
+			or yR < clipRect.min.y
 			--or x >= clipRect.max.x	-- redundant with early bailyout
 			--or y >= clipRect.max.y	-- redundant with early bailout
 			then
