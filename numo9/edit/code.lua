@@ -11,16 +11,15 @@ local UIBlobSelect = require 'numo9.ui.blobselect'
 local numo9_rom = require 'numo9.rom'
 local spriteSize = numo9_rom.spriteSize
 
+local blobIndexField = 'codeBlobIndex'
+local blobField = 'currentCodeBlob'
+local blobType = 'code'
+
 
 local EditCode = require 'numo9.ui':subclass()	-- the UI/editor page
-EditCode.blobType = 'code'
-EditCode.blobIndexField = 'codeBlobIndex'
-EditCode.blobField = 'currentCodeBlob'
 
 function EditCode:init(args)
 	EditCode.super.init(self, args)
-
-	self[self.blobIndexField] = 0
 
 	-- TODO make EditCode a widget
 
@@ -50,43 +49,52 @@ function EditCode:init(args)
 	self.codeBlobSelect = UIBlobSelect{
 		owner = self,
 		pos = {80, 0},
-		blobName = self.blobType,
+		blobName = blobType,
 		valueTable = self,
-		valueKey = self.blobIndexField,
+		valueKey = blobIndexField,
 	}
 	self:addChild(self.codeBlobSelect)
+
+	require 'numo9.ui.addgetset'(self, {
+		[blobIndexField] = {
+			set = function(private, self, k, v)
+				-- TODO clamp here or elsehwere?
+				if private[k] ~= v then
+					private[k] = v
+					self:onCodeBlobChange()
+				end
+			end,
+		},
+	})
 
 	self:onCartLoad()
 end
 
 -- external, called by app upon openCart
 function EditCode:onCartLoad()
-	self:setBlobIndex(0)
+	self[blobIndexField] = 0
+	self:onCodeBlobChange()	-- in case it was already zero, force update
+
 	self.uiTextArea:refreshText()
 	self.uiRoot:setFocusWidget(self.uiTextArea)
 end
 
--- called internally, upon init or when the user changes the current code blob
--- updates the text field to the blob associated with .blobType, .blobField, .blobIndexField
-function EditCode:setBlobIndex(i)
-	self[self.blobIndexField] = i
-	self[self.blobField] = self.app.blobs[self.blobType][self[self.blobIndexField]+1]
+function EditCode:onCodeBlobChange()
+	local v = self[blobIndexField]
+	self.codeBlobSelect.textfield.value = tostring(v)
 
-	-- TODO 'addgetset' for self.blobIndexField...
-	self.codeBlobSelect.textfield.value = tostring(i)
+	self[blobField] = self.app.blobs[blobType][v+1]
 
 	-- update textarea underlying vec as well ...
 	-- TODO more proper way would be to memcpy back and forth and keep the two buffers separate ....
-	self.uiTextArea.vec = self[self.blobField].vec
-	self.uiTextArea:refreshText()
+	if self[blobField] then
+		self.uiTextArea.vec = self[blobField].vec
+		self.uiTextArea:refreshText()
+	end
 end
 
 function EditCode:update()
 	EditCode.super.update(self)
-
-	-- ui controls
-
-	self:setBlobIndex(self[self.blobIndexField])
 
 	-- but not for text area ...
 	self.uiTextArea.pos:set(0, spriteSize.y)

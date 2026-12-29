@@ -106,6 +106,8 @@ function UITextField:onKeyDown(e)
 			sdl = e.sdl,
 		})
 	end
+
+	e:preventDefault()
 end
 
 function UITextField:onFocus(e)

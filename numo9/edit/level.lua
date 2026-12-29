@@ -238,10 +238,10 @@ function EditLevel:init(args)
 		events = {
 			click = function(target, e)
 				if not self.codeBlob then return end
-				local codeBlobIndex = app.blobs.code:findi(self.codeBlob)
+				local codeBlobIndex = (app.blobs.code:findi(self.codeBlob) or 0) - 1
 				app.editMode = 'code'
 				app:setMenu(app.editCode)
-				app.editCode:setBlobIndex(codeBlobIndex-1)
+				app.editCode.codeBlobIndex = codeBlobIndex
 			end,
 		},
 	})
@@ -713,7 +713,11 @@ function EditLevel:readCodeBlob()
 				'table'
 			)
 		end, function(err)
-			self.levelLoadErr = err..'\n'..debug.traceback()
+			self.levelLoadErr = 'for codeBlob #'
+					..((self.app.blobs.code:findi(self.codeBlob) or 0)-1)
+					..'\n'
+				..'got error: '..err..'\n'
+				..debug.traceback()
 io.stderr:write(self.levelLoadErr, '\n')
 		end)
 	end
@@ -1244,7 +1248,10 @@ function EditLevel:writeCodeBlob()
 		data = data .. '\n'
 		data = data .. 'return '..assert(tolua((assert(self.objectList, "couldn't find objectList"))))..'\n'
 
-		local n = #data+1
+		-- no zero term, right? because that adds a \0 to our data which is bad, right?
+		--data = data .. '\0'
+
+		local n = #data
 		self.codeBlob.vec:resize(n)
 		ffi.copy(self.codeBlob.vec.v, data, n)
 		self:updateBlobChanges()

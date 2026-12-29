@@ -24,6 +24,7 @@ local menuFontWidth = numo9_rom.menuFontWidth
 
 
 local uint8_t = ffi.typeof'uint8_t'
+local uint8_t_p = ffi.typeof'uint8_t*'
 
 
 local colors = {
@@ -109,7 +110,7 @@ function UITextArea:insertText(loc, str)
 	assert.le(loc, #self.vec)
 	assert.type(str, 'string')
 	local where = self.vec.v + loc
-	local first = ffi.cast('uint8_t*', str)
+	local first = ffi.cast(uint8_t_p, str)
 	local last = first + #str
 	self.vec:insert(where, first, last)
 	--]]
@@ -278,7 +279,10 @@ function UITextArea:draw()
 
 	-- cursor
 
-	if getTime() % 1 < .5 then
+	local isActive = self.owner.uiRoot.activeElement == self
+	if isActive
+	and getTime() % 1 < .5
+	then
 		app:drawSolidRect(
 			textareaX + (self.cursorCol-1 - self.scroll.x) * menuFontWidth,
 			(self.cursorRow - self.scroll.y - 1) * spriteSize.y,

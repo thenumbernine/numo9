@@ -244,7 +244,6 @@ function PalColorSel:refreshPopupChildren()
 
 
 
-
 	-- log2PalBits == 3 <=> palBits == 8 <=> showing 1<<8 = 256 colors <=> showing 16 x 16 colors
 	-- log2PalBits == 2 <=> palBits == 4 <=> showing 1<<4 = 16 colors <=> showing 4 x 4 colors
 	-- log2PalBits == 1 <=> palBits == 2 <=> showing 1<<2 = 4 colors <=> showing 2 x 2 colors
@@ -268,14 +267,27 @@ function PalColorSel:refreshPopupChildren()
 				8 * (16 / palBlocksHigh),
 			},
 			tooltip = function(colorButton)
+				local app = owner.app
 				local colorIndex = (colorButton.colorIndex + self.getoffset()) & 0xff
-				local s = tostring(colorIndex)
+				local s = '#'..tostring(colorIndex)
+
+				local paletteBlob = app.blobs.palette[self.getPaletteBlobIndex()+1]
+				if paletteBlob then
+					local paletteRAM = paletteBlob.ramgpu
+					local addr = paletteRAM.addr + (colorIndex << 1)
+					local colorValue = app:peekw(addr)
+					s = s ..(': %02X,%02X,%02X:%X'):format(
+						colorValue & 0x1f,
+						(colorValue >> 5) & 0x1f,
+						(colorValue >> 10) & 0x1f,
+						(colorValue >> 15) & 1
+					)
+				end
 
 				-- histogram info ... TODO when to recalculate it ...
 				if not self.hist
 				and self.getSheetBlobIndex
 				then
-					local app = owner.app
 					local sheetRAM = app.blobs.sheet[self.getSheetBlobIndex()+1].ramgpu
 					self.hist = Quantize.buildHistogram(sheetRAM.image)
 				end
