@@ -789,23 +789,6 @@ function EditSheet:init(args)
 				assert(not sheetRAM.dirtyGPU)
 				assert(x >= 0 and y >= 0 and x + width <= sheetRAM.image.width and y + height <= sheetRAM.image.height)
 				local image = sheetRAM.image:copy{x=x, y=y, width=width, height=height}
-				if image.channels == 1 then
---DEBUG:print'BAKING PALETTE'
-					-- TODO move palette functionality inot Image
-					-- TODO offset palette by current bits / shift?
-					local rgba = Image(image.width, image.height, 4, uint8_t)
-					local srcp = image.buffer
-					local dstp = rgba.buffer
-					for i=0,image.width*image.height-1 do
-						dstp[0],dstp[1],dstp[2],dstp[3] = rgba5551_to_rgba8888_4ch(
-							ffi.cast(palettePtrType, paletteBlob.ramptr)[srcp[0]]
-						)
---DEBUG:print(i, dstp[0],dstp[1],dstp[2],dstp[3])
-						dstp = dstp + 4
-						srcp = srcp + 1
-					end
-					image = rgba	-- current clipboard restrictions ... only 32bpp
-				end
 				clip.image(image)
 				if sdlkey == sdl.SDLK_X then
 					self.undo:push()
