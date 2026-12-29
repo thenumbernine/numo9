@@ -218,7 +218,8 @@ function EditLevel:init(args)
 		tooltip = 'reset view',
 		events = {
 			click = function()
-				self.orbit:reset()
+				-- reset as ortho / directly looking down
+				self:resetOrbit()
 			end,
 		},
 	})
@@ -676,10 +677,7 @@ function EditLevel:onCartLoad()
 	self.codeBlob = nil
 
 	self.orbit = Orbit(self.app)
-	self.orbit.pos.z = 5
-	self.orbit.angle:set(0,0,0,1)
-	self.orbit.ortho = true
-	self.orbit.orthoWidth = 16
+	self:resetOrbit()
 
 	self.selectedIndexSet = table()
 	self.hiddenIndexSet = table()
@@ -695,6 +693,13 @@ function EditLevel:onCartLoad()
 	self.rotateMouseScreenDownPos = vec2d()	-- rotation mouse down screen coordinates relative to center
 
 	self:readCodeBlob()
+end
+
+function EditLevel:resetOrbit()
+	self.orbit.pos.z = 5
+	self.orbit.angle:set(0,0,0,1)
+	self.orbit.ortho = true
+	self.orbit.orthoWidth = 16
 end
 
 function EditLevel:readCodeBlob()
