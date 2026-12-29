@@ -1181,12 +1181,10 @@ function EditLevel:openPropsList()
 						if paletteIndex then
 							editor.paletteBlobIndex = paletteIndex
 						end
-						--[[ TODO support paletteOffset in the voxelmap editor
 						local paletteOffset = tonumber(o.paletteOffset)
 						if paletteOffset then
 							editor.paletteOffset = paletteOffset
 						end
-						--]]
 					end,
 				},
 			})

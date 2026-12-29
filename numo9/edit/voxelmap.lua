@@ -1124,8 +1124,10 @@ function EditVoxelMap:init(args)
 		},
 		paletteOffset = {
 			set = function(private, self, k, v)
-				private[k] = v
-				self.paletteOffsetTextField.value = tostring(v)
+				if private[k] ~= v then
+					private[k] = v
+					self.paletteOffsetTextField.value = tostring(v)
+				end
 			end,
 		},
 		voxCurSel = {

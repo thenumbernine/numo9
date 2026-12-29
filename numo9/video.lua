@@ -3036,11 +3036,14 @@ function AppVideo:drawTextCommon(
 )
 	x = x or 0
 	y = y or 0
-	fgColorIndex = tonumber(ffi.cast(uint8_t, fgColorIndex or self.ram.textFgColor))
-	bgColorIndex = tonumber(ffi.cast(uint8_t, bgColorIndex or self.ram.textBgColor))
+	fgColorIndex = tonumber(fgColorIndex or self.ram.textFgColor) & 0xff
+	bgColorIndex = tonumber(bgColorIndex or self.ram.textBgColor) & 0xff
 	scaleX = scaleX or 1
 	scaleY = scaleY or 1
 	local x0 = x
+
+	local tilemapTex = self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex
+	local animSheetTex = self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex
 
 	-- should font bg respect transparency/alpha?
 	-- or why even draw a background to it? let the user?
@@ -3123,8 +3126,8 @@ function AppVideo:drawTextCommon(
 			self:triBuf_addTri(
 				paletteTex,
 				fontTex,
-				self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
-				self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
+				tilemapTex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
+				animSheetTex,
 				x,  y,  0, uL, 0,
 				xR, y,  0, uR, 0,
 				x,  yR, 0, uL, th,
@@ -3137,8 +3140,8 @@ function AppVideo:drawTextCommon(
 			self:triBuf_addTri(
 				paletteTex,
 				fontTex,
-				self.lastTilemapTex or self.blobs.tilemap[1].ramgpu.tex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
-				self.lastAnimSheetTex or self.blobs.animsheet[1].ramgpu.tex,
+				tilemapTex,		-- to prevent extra flushes, just using whatever sheet/tilemap is already bound
+				animSheetTex,
 				xR, y,  0, uR, 0,
 				xR, yR, 0, uR, th,
 				x,  yR, 0, uL, th,
