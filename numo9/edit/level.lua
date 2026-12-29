@@ -835,10 +835,13 @@ function EditLevel:refreshObjectList()
 				},
 			})
 			x = x + 7
+			local function maxlen(s, n)
+				return #s < n and s or s:sub(1, n)..'...'
+			end
 			self.objectListPopup:addChild(UIButton{
 				owner = self,
 				pos = {x, y},
-				text = '#'..i..' = '..tolua(o),
+				text = '#'..i..' = '..maxlen(tolua(o), 10),	-- hmm overdraw is still going slow
 				isset = function()
 					return self.selectedIndexSet[i]
 				end,
