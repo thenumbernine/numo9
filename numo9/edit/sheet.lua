@@ -789,6 +789,10 @@ function EditSheet:init(args)
 				assert(not sheetRAM.dirtyGPU)
 				assert(x >= 0 and y >= 0 and x + width <= sheetRAM.image.width and y + height <= sheetRAM.image.height)
 				local image = sheetRAM.image:copy{x=x, y=y, width=width, height=height}
+				-- also add to each pixel the paletteOffset ...
+				for i=0,width*height-1 do
+					image.buffer[i] = image.buffer[i] + self.paletteOffset
+				end
 				clip.image(image)
 				if sdlkey == sdl.SDLK_X then
 					self.undo:push()
@@ -891,7 +895,7 @@ function EditSheet:init(args)
 							if destx >= 0 and destx < sheetRAM.image.width
 							and desty >= 0 and desty < sheetRAM.image.height
 							then
-								local c = image.buffer[i + image.width * j]
+								local c = (image.buffer[i + image.width * j] - self.paletteOffset + 256) & 0xff
 								local r,g,b,a = rgba5551_to_rgba8888_4ch(ffi.cast(palettePtrType, paletteBlob.ramptr)[c])
 								if not self.pasteTransparent or a > 0 then
 									self:edit_poke(currentSheetAddr + destx + sheetRAM.image.width * desty, c)
