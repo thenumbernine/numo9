@@ -471,7 +471,7 @@ function EditSheet:init(args)
 				then
 					local c = self:getpixel(tx, ty)
 					if c then
-						self.selColorIndex = c + self.paletteOffset
+						self.selColorIndex = c
 					end
 				elseif self.spriteDrawMode == 'draw' then
 					local tx0 = tx - math.floor(self.penSize / 2)
