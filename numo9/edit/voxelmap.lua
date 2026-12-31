@@ -1218,6 +1218,13 @@ function EditVoxelMap:onCartLoad()
 	self.undo:clear()
 end
 
+function EditVoxelMap:gainFocus()
+	EditVoxelMap.super.gainFocus(self)
+
+	-- refresh the mesh-picker in case any meshes were added or subtracted
+	self.meshPick:refreshChildren()
+end
+
 function EditVoxelMap:update()
 	local app = self.app
 

@@ -444,23 +444,6 @@ function UI:newUI_addEditTabs()
 	end
 	--]]
 
-	--[=[ radio
-	self:addChild(UIRadio{
-		owner = self,
-		pos = {0, 0},
-		options = UI.editModes,
-		getSelected = function()
-			return app.editMode
-		end,
-		setSelected = function(x)
-			app.editMode = x
-			if UI.editFieldForMode[x] then
-				app:setMenu(app[UI.editFieldForMode[x]])
-			end
-		end,
-	})
-	--]=]
-	-- [[ menu
 	local editMenu = UIMenu{
 		owner = self,
 		pos = {0, 0},
@@ -486,7 +469,6 @@ function UI:newUI_addEditTabs()
 			},
 		})
 	end
-	--]]
 
 	-- TODO current blob vs editing ROM vs editing RAM ...
 	local x = 230
