@@ -930,6 +930,7 @@ assert(tj2)
 					self.meshEditModeText = ''
 					setVtxEditPos()
 					calcSelVtxCOM()	-- COM not needed but this exits meshEditMode if none are selected
+					self.axisFlags = {}
 					self.totalTranslation:set(0,0,0)
 					self.undo:push()
 				elseif sdlkey == sdl.SDLK_S then
@@ -937,6 +938,7 @@ assert(tj2)
 					self.meshEditModeText = ''
 					setVtxEditPos()
 					calcSelVtxCOM()
+					self.axisFlags = {}
 					self.totalScreenTranslate:set(0,0)
 					self.undo:push()
 				elseif sdlkey == sdl.SDLK_R then
@@ -945,6 +947,7 @@ assert(tj2)
 					setVtxEditPos()
 					calcSelVtxCOM()
 					self.undo:push()
+					self.axisFlags = {}
 					local mouseULX, mouseULY = app.ram.mousePos:unpack()
 					local mouseX, mouseY = app:invTransform(mouseULX, mouseULY)
 					self.rotateMouseScreenDownPos = (vec2d(mouseX, mouseY) - 128):normalize()
