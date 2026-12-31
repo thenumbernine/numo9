@@ -4007,6 +4007,19 @@ end
 --]]
 AppVideo.debugDraw = 0
 
+--[[
+not quite a ROM variable
+zero gets depth alias stripes
+nonzero is dependent on the scene
+the proper way to do this is to save the depth range per-fragment and use that here as the epsilon
+
+lightDepthTestEpsilon = 0.;		// not enough
+lightDepthTestEpsilon = 0.0001;	// not enough
+lightDepthTestEpsilon = 0.001;		// works for what i'm testing atm
+lightDepthTestEpsilon = 0.01;
+--]]
+AppVideo.lightDepthTestEpsilon = .001
+
 local identProjMat = vec4x4fcol()
 	:setIdent()
 	:setOrtho(0,1,0,1,-1,1)
@@ -4254,6 +4267,8 @@ assert.eq(finalRGBTex.height, videoMode.framebufferRAM.tex.height)
 		ffi.copy(fragUniCPU.drawViewPos.s, self.drawViewInvMat.ptr + 12, ffi.sizeof(vec3f))
 
 		fragUniCPU.debugDraw = self.debugDraw	-- new debug var
+
+		fragUniCPU.lightDepthTestEpsilon = self.lightDepthTestEpsilon
 
 --DEBUG:print('applying lights #', math.min(maxLights, ram.numLights))
 		for i=0,math.min(maxLights, ram.numLights)-1 do

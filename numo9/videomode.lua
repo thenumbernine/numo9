@@ -218,6 +218,8 @@ typedef struct calcLightBlit_fragUni_t {
 	vec3f drawViewPos;
 	int debugDraw;
 
+	float lightDepthTestEpsilon;
+	vec3f padding;
 } calcLightBlit_fragUni_t;
 ]], {
 	maxLights = maxLights,
@@ -803,6 +805,9 @@ layout(std140 /*, binding=0 */) uniform fragBlock {
 
 	vec3 drawViewPos;
 	int debugDraw;
+
+	float lightDepthTestEpsilon;
+
 };	// fragBlock
 
 void main() {
@@ -894,14 +899,6 @@ void main() {
 
 					// in bounds
 					float lightBufferDepth = texture(lightDepthTex, lightTC).x;
-
-					// zero gets depth alias stripes
-					// nonzero is dependent on the scene
-					// the proper way to do this is to save the depth range per-fragment and use that here as the epsilon
-//const float lightDepthTestEpsilon = 0.;		// not enough
-//const float lightDepthTestEpsilon = 0.0001;	// not enough
-const float lightDepthTestEpsilon = 0.001;		// works for what i'm testing atm
-//const float lightDepthTestEpsilon = 0.01;
 
 if (debugDraw == 4) {	// debug show the first light buffer
 	fragColor = vec4(lightBufferDepth, .5, 1. - lightBufferDepth, 0.);	// tell debug compositer to use this color here.
