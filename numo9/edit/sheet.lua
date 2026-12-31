@@ -997,7 +997,6 @@ function EditSheet:onCartLoad()
 	self.selColorIndex = -1
 	self.paletteOffset = -1
 
-
 	self.sheetBlobIndex = 0
 	self.paletteBlobIndex = 0
 

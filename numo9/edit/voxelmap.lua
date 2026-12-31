@@ -15,6 +15,7 @@ local clip = require 'numo9.clipboard'
 local Undo = require 'numo9.ui.undo'
 local Orbit = require 'numo9.ui.orbit'
 local TileSelect = require 'numo9.ui.tilesel'
+local PalColorSel = require 'numo9.ui.palcolorsel'
 
 local UIWidget = require 'numo9.ui.widget'
 local UIBlobSelect = require 'numo9.ui.blobselect'
@@ -85,6 +86,19 @@ function EditVoxelMap:init(args)
 			edit.voxCurSel.tileYOffset = edit.tileSel.pos.y
 			edit:updateVoxCurSel()
 		end,
+	}
+
+	-- all I want is the palette-offset
+	self.selColorIndex = 0	-- used by palColorSel, needed for init'ing the textfield value
+	-- TODO here and mesh3d, init a offset-only palColorSel with no selColorIndex
+	self.palColorSel = PalColorSel{
+		owner = self,
+		getcolor = function() return self.selColorIndex end,
+		setcolor = function(value) self.selColorIndex = value end,
+		getoffset = function() return self.paletteOffset end,
+		setoffset = function(value) self.paletteOffset = value end,
+		getSheetBlobIndex = function() return self.sheetBlobIndex end,
+		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
 
 	local x, y = 6*8, 0
@@ -582,21 +596,10 @@ function EditVoxelMap:init(args)
 	})
 	x = x + 7
 
-	self.paletteOffsetTextField = UITextField{
-		owner = self,
-		pos = {x, y},
-		width = 16,
-		tooltip = 'palette offset',
-		events = {
-			focus = function(target, e)
-				target.value = tostring(self.paletteOffset)
-			end,
-			change = function(target, e)
-				self.paletteOffset = tonumber(target.value)
-			end,
-		},
-	}
-	self:addChild(self.paletteOffsetTextField)
+	self:addChild(self.palColorSel:makeButton{
+		buttonPos = {x, y},
+	})
+	x = x + 7
 
 	self.voxCurSelTextField = UITextField{
 		owner = self,
@@ -1165,14 +1168,6 @@ function EditVoxelMap:init(args)
 			set = function(private, self, k, v)
 				private[k] = v
 				self.paletteBlobSelect.textfield.value = tostring(v)
-			end,
-		},
-		paletteOffset = {
-			set = function(private, self, k, v)
-				if private[k] ~= v then
-					private[k] = v
-					self.paletteOffsetTextField.value = tostring(v)
-				end
 			end,
 		},
 		voxCurSel = {

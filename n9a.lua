@@ -145,7 +145,7 @@ elseif cmd == 'xf' then	-- extract-single
 
 	local basename, ext = path(blobfn):getext()
 	basename = assert.index(basename, 'path')
-	local blobClassName, blobIndex = basename:match'^(.-)(%d+)$'
+	local blobClassName, blobIndex = basename:match'^(.-)(%d*)$'
 	assert(blobClassName, "got a request for a resource that I couldn't match: "..tostring(blobfn))
 	if blobIndex == '' then
 		blobIndex = 0

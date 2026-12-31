@@ -21,6 +21,7 @@ local BlobMesh3D = require 'numo9.blob.mesh3d'
 local Orbit = require 'numo9.ui.orbit'
 local Undo = require 'numo9.ui.undo'
 local TileSelect = require 'numo9.ui.tilesel'
+local PalColorSel = require 'numo9.ui.palcolorsel'
 
 local UIBlobSelect = require 'numo9.ui.blobselect'
 local UIButton = require 'numo9.ui.button'
@@ -76,11 +77,28 @@ function EditMesh3D:init(args)
 
 	self.tileSel = TileSelect{
 		edit = self,
-		getMeshIndex = function(self)
-			return self.edit.mesh3DBlobIndex
+		getMeshIndex = function(tilesel)
+			return tilesel.edit.mesh3DBlobIndex
+		end,
+		getPaletteOffset = function(tilesel)
+			return self.paletteOffset
 		end,
 	}
 	self.tileSel.pos.x = 2	-- initialize to one 16x16 past the 0,0 tile (which is very often clear)
+
+	-- all I want is the palette-offset
+	self.selColorIndex = 0	-- used by palColorSel, needed for init'ing the textfield value
+	-- TODO here and voxelmap, init a offset-only palColorSel with no selColorIndex
+	-- but hmm how to draw on meshes...
+	self.palColorSel = PalColorSel{
+		owner = self,
+		getcolor = function() return self.selColorIndex end,
+		setcolor = function(value) self.selColorIndex = value end,
+		getoffset = function() return self.paletteOffset end,
+		setoffset = function(value) self.paletteOffset = value end,
+		getSheetBlobIndex = function() return self.sheetBlobIndex end,
+		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
+	}
 
 	local x, y = 50, 0
 
@@ -96,7 +114,7 @@ function EditMesh3D:init(args)
 		generator = BlobMesh3D.generateDefaultCube,
 	}
 	self:addChild(self.mesh3DBlobSelect)
-	x = x + 11
+	x = x + 19
 
 	self.sheetBlobSelect = UIBlobSelect{
 		owner = self,
@@ -106,7 +124,7 @@ function EditMesh3D:init(args)
 		valueKey = 'sheetBlobIndex',
 	}
 	self:addChild(self.sheetBlobSelect)
-	x = x + 11
+	x = x + 19
 
 	self.paletteBlobSelect = UIBlobSelect{
 		owner = self,
@@ -116,7 +134,7 @@ function EditMesh3D:init(args)
 		valueKey = 'paletteBlobIndex',
 	}
 	self:addChild(self.paletteBlobSelect)
-	x = x + 11
+	x = x + 19
 
 	self:addChild(UICheckbox{
 		owner = self,
@@ -229,7 +247,12 @@ function EditMesh3D:init(args)
 	self:addChild(self.tileSel:makeButton{
 		buttonPos = {x, y},
 	})
-	x = x + 7
+	x = x + 6
+
+	self:addChild(self.palColorSel:makeButton{
+		buttonPos = {x, y},
+	})
+	x = x + 6
 
 	self:addChild(UIRadio{
 		owner = self,
@@ -660,7 +683,7 @@ assert(tj2)
 						if not found then
 							print"couldn't find, not flipping"
 						else
-print'flipping'
+--DEBUG:print'flipping'
 							self.undo:push()
 							self:replaceMeshBlobWithVtxRefAndTriList(vs, ts)
 
@@ -1015,6 +1038,7 @@ function EditMesh3D:onCartLoad()
 	self.menuUseCullFace = 0	-- 0 = no, 1 = back, 2 = front
 	self.drawNormals = false
 	self.editTexCoords = false
+	self.paletteOffset = 0
 
 	self.orbit = Orbit(self.app)
 
@@ -1338,7 +1362,8 @@ function EditMesh3D:update()
 				self.mesh3DBlobIndex,
 				self.tileSel.pos.x << tileSizeInBits,
 				self.tileSel.pos.y << tileSizeInBits,
-				self.sheetBlobIndex
+				self.sheetBlobIndex,
+				self.paletteOffset
 			)
 			app.ram.paletteBlobIndex = pushPalBlobIndex
 		end
@@ -1911,8 +1936,8 @@ function EditMesh3D:update()
 		y = y + 8
 	end
 
-	app:drawMenuText(('fwd {%.3f, %.3f, %.3f}'):format(fwd:unpack()), 0, 240)
-	app:drawMenuText(('q {%.3f, %.3f, %.3f, %.3f}'):format(orbit.angle:unpack()), 0, 248)
+--DEBUG:	app:drawMenuText(('fwd {%.3f, %.3f, %.3f}'):format(fwd:unpack()), 0, 240)
+--DEBUG:	app:drawMenuText(('q {%.3f, %.3f, %.3f, %.3f}'):format(orbit.angle:unpack()), 0, 248)
 
 	self:guiSetClipRect(-1000, 0, 3000, 256)
 
