@@ -4015,10 +4015,10 @@ the proper way to do this is to save the depth range per-fragment and use that h
 
 lightDepthTestEpsilon = 0.;		// not enough
 lightDepthTestEpsilon = 0.0001;	// not enough
-lightDepthTestEpsilon = 0.001;		// works for what i'm testing atm
+lightDepthTestEpsilon = 0.001;		// works for what i'm testing atm .. then again ...
 lightDepthTestEpsilon = 0.01;
 --]]
-AppVideo.lightDepthTestEpsilon = .001
+AppVideo.lightDepthTestEpsilon = .01
 
 local identProjMat = vec4x4fcol()
 	:setIdent()

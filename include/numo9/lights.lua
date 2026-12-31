@@ -146,6 +146,7 @@ do
 		mattrans(-cx, -cy, -cz, viewMatrixIndex)
 
 		pokew(lightAddr + self.lightEnabledOffset, sunlight.lightEnableFlags)	-- light is enabled for depth-write and for surface-calculations
+		pokew(lightAddr + Lights.lightHitIncIndexOffset, 0)		-- no CSR by default
 
 		memcpy(lightAddr + self.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + self.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2
@@ -208,6 +209,7 @@ do
 				-- TODO using mat for our light math causes tri buf flushes and mat dirty bit flags ... meh?
 
 				pokew(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)
+				pokew(lightAddr + Lights.lightHitIncIndexOffset, 0)		-- no CSR by default
 				-- subimage/viewport on the lightmap
 				pokew(lightAddr + Lights.lightRegionOffset, lx)
 				pokew(lightAddr + Lights.lightRegionOffset+2, ly)
@@ -336,6 +338,7 @@ do
 		mattrans(-x, -y, -z, viewMatrixIndex)
 
 		pokew(lightAddr + Lights.lightEnabledOffset, self.lightEnableFlags)		-- light is enabled for depth-write and for surface-calculations
+		pokew(lightAddr + Lights.lightHitIncIndexOffset, 0)		-- no CSR by default
 
 		memcpy(lightAddr + Lights.lightViewMatOffset, ramaddr'viewMat', 64)	-- matrix #1
 		memcpy(lightAddr + Lights.lightProjMatOffset, ramaddr'projMat', 64)	-- matrix #2

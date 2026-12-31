@@ -807,7 +807,6 @@ layout(std140 /*, binding=0 */) uniform fragBlock {
 	int debugDraw;
 
 	float lightDepthTestEpsilon;
-
 };	// fragBlock
 
 void main() {
