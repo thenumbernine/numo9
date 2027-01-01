@@ -778,6 +778,8 @@ assert(tj2)
 			if sdlkey == sdl.SDLK_Z then
 				local shift = app:key'lshift' or app:key'rshift'
 				self:popUndo(shift)
+			else
+				return	-- not captured
 			end
 		else	-- non-ctrl:
 
@@ -800,6 +802,8 @@ assert(tj2)
 				then
 					resetVtxEditPos()
 					self.meshEditMode = nil
+					e:preventDefault()
+					e:stopPropagation()
 				elseif sdlkey == sdl.SDLK_X then
 					self.axisFlags.x = not self.axisFlags.x or nil	-- 'or nil' so false's are nil's, so next(self.axisFlags) == nil means its empty
 					resetVtxEditPos()
@@ -828,6 +832,8 @@ assert(tj2)
 						self.selectedVertexIndexSet = {}
 						self:refreshSelection()
 					end
+				else
+					return	-- not captured
 				end
 			else
 
@@ -978,9 +984,15 @@ assert(tj2)
 					self.meshEditForm = 'edges'
 				elseif sdlkey == sdl.SDLK_T then
 					self.meshEditForm = 'tris'
+				else
+					return	-- not captured
 				end
 			end
 		end
+
+		-- didn't return, means it was captured, so don't handle other key stuff
+		e:preventDefault()
+		e:stopPropagation()	-- this is bubble-out, right?
 	end)
 
 	require 'numo9.ui.addgetset'(self, {
