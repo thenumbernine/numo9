@@ -226,7 +226,7 @@ function EditVoxelMap:init(args)
 								popup.visibility = 'hidden'
 
 								if popupField == 'orientationPick' then
-									self.voxCurSel.orientation = index
+									self.voxCurSel.orientation3D = index
 								else
 									self.voxCurSel.mesh3DIndex = index
 								end
@@ -256,8 +256,8 @@ function EditVoxelMap:init(args)
 
 					local issel
 					if popupField == 'orientationPick' then
-						self.meshPickVoxel.orientation = index
-						issel = self.voxCurSel.orientation == index
+						self.meshPickVoxel.orientation3D = index
+						issel = self.voxCurSel.orientation3D == index
 					else
 						self.meshPickVoxel.mesh3DIndex = index
 						issel = self.voxCurSel.mesh3DIndex == index
@@ -373,7 +373,7 @@ function EditVoxelMap:init(args)
 		pos = {x, y},
 		text = 'O',
 		isset = function() return self.orientationPick.visibility ~= 'hidden' end,
-		tooltip = function() return 'orientation='..self.voxCurSel.orientation end,
+		tooltip = function() return 'orientation='..self.voxCurSel.orientation3D end,
 		events = {
 			click = function()
 				if self.orientationPick.visibility == 'hidden' then
@@ -692,7 +692,7 @@ function EditVoxelMap:init(args)
 						..assert.index({[-1]='-', [1]='+'}, pm),
 					events = {
 						click = function()
-							self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+1][pm & 3]
+							self.voxCurSel.orientation3D = blobClass.orientationRotations[self.voxCurSel.orientation3D+1][axis+1][pm & 3]
 							self:updateVoxCurSel()
 						end,
 					},
@@ -708,7 +708,7 @@ function EditVoxelMap:init(args)
 				tooltip = 'scale '..string.char(('x'):byte()+axis),
 				events = {
 					click = function()
-						self.voxCurSel.orientation = blobClass.orientationRotations[self.voxCurSel.orientation+1][axis+4][1]
+						self.voxCurSel.orientation3D = blobClass.orientationRotations[self.voxCurSel.orientation3D+1][axis+4][1]
 						self:updateVoxCurSel()
 					end,
 				},

@@ -3725,7 +3725,7 @@ function AppVideo:drawVoxel(voxelValue, ...)
 	-- there are 5bpp = 32 representations as bitwise Euler angles,
 	-- there are 8 redundant Euler angle orientation representations.
 	-- these are: 20, 21, 22, 23, 28, 29, 30, 31
-	if vox.orientation == 20 then
+	if vox.orientation3D == 20 then
 		-- special-case, xyz-aligned, anchored to voxel center
 		-- so now we undo the rotation, i.e. use the rotation transpose
 		-- multiply our current modelMat with the viewMat's upper 3x3 transposed and normalized:
@@ -3760,7 +3760,7 @@ function AppVideo:drawVoxel(voxelValue, ...)
 		m.ptr[ 6] = (v1 * m2 + v5 * m6 + v9  * m10) * ilvy
 		m.ptr[10] = (v2 * m2 + v6 * m6 + v10 * m10) * ilvz
 
-	elseif vox.orientation == 21 then
+	elseif vox.orientation3D == 21 then
 		-- TODO special case, xy-aligned, z axis still maintained, anchored to voxel center
 		local v = self.ram.viewMat
 		local x, y = v.ptr[6], v.ptr[2]
@@ -3779,9 +3779,9 @@ function AppVideo:drawVoxel(voxelValue, ...)
 [0, 0, 0, 1]]
 --]]
 
-	elseif vox.orientation == 22 then
+	elseif vox.orientation3D == 22 then
 		-- TODO special case, xyz-aligned, anchored to z- center
-	elseif vox.orientation == 23 then
+	elseif vox.orientation3D == 23 then
 		-- TODO special case, xy-aligned, anchored to z- center
 	-- TODO we also have 28 29 30 31 52 53 54 55 60 61 62 63
 	else

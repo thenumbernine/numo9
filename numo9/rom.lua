@@ -617,17 +617,39 @@ local vertexMeshFileTexcoordScale = 256
 ffi.cdef[[
 typedef union {
 	uint32_t intval;
+
+	// TODO another struct here for voxcolormap
+	// TODO another for voxelmap
+
 	struct {
-		uint32_t spriteIndex : 10;
-		uint32_t unnamed : 16;
-		uint32_t orientation : 6;
-	};
-	struct {
+		// mesh3D variables:
 		// selector to offset texcoords in the sprite sheet, so the same mesh3d can be drawn with different textures.
 		// put texcoord first because mesh=0 is cube so varying texcoord first for majority cube meshes means our values will stay near zero.
-		uint32_t tileXOffset : 5;
-		uint32_t tileYOffset : 5;
-		uint32_t mesh3DIndex : 16;
+		uint32_t tileXOffset : 5;	// TODO "mesh3DTileXOffset"
+		uint32_t tileYOffset : 5;	// TODO "mesh3DTileYOffset"
+		uint32_t mesh3DIndex : 11;
+		uint32_t mesh3DTileScaleX: 1;
+		uint32_t mesh3DTileRotate : 2;
+
+		uint32_t source_repeated: 2;
+
+		// for all types / alternative field for all orientations:
+		// (why can't I have anonymous unions of bitfields?)
+		uint32_t orientation3D : 6;
+	};
+
+	// for all types:
+	struct {
+		// mesh3D only:
+		uint32_t mesh3DSpriteIndex : 10;
+		uint32_t unnamed : 11;
+
+		// for source == mesh3D only
+		uint32_t mesh3DTileOrientation2D: 3;
+
+		// 0 = mesh3d, 1 = voxelmap, 2 = voxcolormap
+		uint32_t source : 2;
+
 		// 6 bits needed to represent all possible 48 isometric orientations of a cube.
 		uint32_t rotZ : 2;
 		uint32_t rotY : 2;

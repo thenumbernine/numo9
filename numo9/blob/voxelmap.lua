@@ -290,10 +290,10 @@ function Chunk:rebuildMesh(app)
 							tmpMat:setTranslate(vi+.5, vj+.5, vk+.5)
 							tmpMat:applyScale(voxelVertexScale_x2_inv, voxelVertexScale_x2_inv, voxelVertexScale_x2_inv)
 
-							if specialOrientation[vptr.orientation] then
-								if vptr.orientation == 20 then
+							if specialOrientation[vptr.orientation3D] then
+								if vptr.orientation3D == 20 then
 									self.billboardXYZVoxels:emplace_back()[0]:set(vi,vj,vk)
-								elseif vptr.orientation == 21 then
+								elseif vptr.orientation3D == 21 then
 									self.billboardXYVoxels:emplace_back()[0]:set(vi,vj,vk)
 								end
 							else
@@ -407,7 +407,7 @@ function Chunk:rebuildMesh(app)
 										local sideIndex = mesh.sideForTriIndex[ti]
 										if sideIndex then
 											-- TODO TODO sides need to be influenced by orientation too ...
-											sideIndex = rotateSideByOrientation[sideIndex+1][vptr.orientation+1]
+											sideIndex = rotateSideByOrientation[sideIndex+1][vptr.orientation3D+1]
 
 											-- offet into 'sideIndex'
 											local sign = 1 - 2 * (1 & sideIndex)
@@ -423,10 +423,10 @@ function Chunk:rebuildMesh(app)
 												local nbhdVox = voxels[nbhd.x + voxelmapSize.x * (nbhd.y + voxelmapSize.y * nbhd.z)]
 												local nbhdmesh = app.blobs.mesh3d[nbhdVox.mesh3DIndex+1]
 												if nbhdmesh
-												and not specialOrientation[nbhdVox.orientation]
+												and not specialOrientation[nbhdVox.orientation3D]
 												then
 													local oppositeSideIndex = 1 ~ sideIndex
-													oppositeSideIndex = rotateSideByOrientation[oppositeSideIndex+1][orientationInv[nbhdVox.orientation+1]+1]
+													oppositeSideIndex = rotateSideByOrientation[oppositeSideIndex+1][orientationInv[nbhdVox.orientation3D+1]+1]
 													occluded = nbhdmesh.sidesOccluded[oppositeSideIndex]
 												end
 											else
@@ -571,19 +571,6 @@ end
 Chunk.__gc = Chunk.delete
 
 
-
-
---[[
-format:
-uint32_t width, height, depth;
-typedef struct {
-	uint32_t modelIndex : 17;
-	uint32_t tileXOffset: 5;
-	uint32_t tileYOffset: 5;
-	uint32_t orientation : 5;	// 2: z-axis yaw, 2: x-axis roll, 1:y-axis pitch
-} VoxelBlock;
-VoxelBlock data[width*height*depth];
---]]
 BlobVoxelMap = Blob:subclass()
 
 BlobVoxelMap.filenamePrefix = 'voxelmap'
@@ -946,38 +933,38 @@ function BlobVoxelMap:voxelRotateAngleAxis(vox, axis, amount)
 	vox = v2
 
 	if vox.intval == voxelMapEmptyValue then return vox end
-	if specialOrientation[vox.orientation] then return vox end
+	if specialOrientation[vox.orientation3D] then return vox end
 	amount = (amount or 1) & 3	-- 0,1,2,3
 	if amount == 0 then return vox end
-	vox.orientation = orientationRotations[vox.orientation+1][axis+1][amount]
+	vox.orientation3D = orientationRotations[vox.orientation3D+1][axis+1][amount]
 	return vox
 end
 
 -- This is a left-apply.
-function BlobVoxelMap:voxelRotateOrientationL(vox, orientation)
-	if specialOrientation[orientation] then
+function BlobVoxelMap:voxelRotateOrientationL(vox, orientation3D)
+	if specialOrientation[orientation3D] then
 		-- error or just return ident?
-		error(tostring(orientation)..' is a specialOrientation')
+		error(tostring(orientation3D)..' is a specialOrientation')
 	end
 	local v2 = ffi.new'Voxel'
 	v2.intval = vox
 	vox = v2
 
 	if vox.intval == voxelMapEmptyValue then return vox end
-	if specialOrientation[vox.orientation] then return vox end
-	vox.orientation = orientationMul[orientation+1][vox.orientation+1]
+	if specialOrientation[vox.orientation3D] then return vox end
+	vox.orientation3D = orientationMul[orientation3D+1][vox.orientation3D+1]
 	return vox
 end
 
 -- This is a right-apply.
-function BlobVoxelMap:voxelRotateOrientationR(vox, orientation)
+function BlobVoxelMap:voxelRotateOrientationR(vox, orientation3D)
 	local v2 = ffi.new'Voxel'
 	v2.intval = vox
 	vox = v2
 
 	if vox.intval == voxelMapEmptyValue then return vox end
-	if specialOrientation[vox.orientation] then return vox end
-	vox.orientation = orientationMul[vox.orientation+1][orientation+1]
+	if specialOrientation[vox.orientation3D] then return vox end
+	vox.orientation3D = orientationMul[vox.orientation3D+1][orientation3D+1]
 	return vox
 end
 

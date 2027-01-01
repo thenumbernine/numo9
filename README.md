@@ -227,6 +227,8 @@ Brushes are currently defined as a table in the `numo9_brushes` global in code.
 Values are functions that produce tileIndexes that can be blitted to the tilemap with the `blitbrush` and `blitbrushmap` functions.
 Values have the signature: `tileIndex = brush(relx, rely, stampw, stamph, stampx, stampy)`
 
+Honestly now that I've made the `level` blob, this is all redundant in favor of levels ... however this is still much more space-efficient, as it is stored in dense binary, whereas levels are Lua script.
+
 ### mesh3d
 
 3D meshes are stored in memory in the following format:
@@ -252,10 +254,12 @@ Both texcoords and vertexes are offset by 0.5 and scaled down by 1/256.  This wa
 
 ```
 typedef struct {
-	uint32_t tileXOffset : 5;		// selector to offset texcoords in the sprite sheet, so the same mesh3d can be drawn with different textures.
-	uint32_t tileYOffset : 5;
-	uint32_t mesh3DIndex : 16;	// up to 65536 unique voxel block types
-	uint32_t orientation : 6;	// 6 bits needed to represent all possible 48 isometric orientations of a cube.
+	uint32_t mesh3DTileXOffset : 5;			// selector to offset texcoords in the sprite sheet, so the same mesh3d can be drawn with different textures.
+	uint32_t mesh3DTileYOffset : 5;
+	uint32_t mesh3DIndex : 11;				// up to 2048 unique voxel block types
+	uint32_t mesh3DTileOrientation2D : 3;	// 3 bits for all possible 8 isometric orientations of a square, for mesh3D tile orientation.
+	uint32_t source : 2;					// 0 = mesh3D, others are reserved for future use
+	uint32_t orientation3D : 6;				// 6 bits needed to represent all possible 48 isometric orientations of a cube.
 } Voxel;
 ```
 
@@ -272,7 +276,7 @@ The 3D orientations, like the 2D orientations, can be decomposed into bitfields:
 - 2 bits = yaw / Z-axis rotation
 - 2 bits = pitch / Y-axis rotation
 - 1 bit = roll / X-axis rotation
-- 1 bit = mirror
+- 1 bit = mirror on X-axis
 
 The following 3D orientation representations are redundant, and will be used for special-case orientations.
 - #20 (Rz=0,Ry=1,Rx=1,Sx=0) is equal to #7 (Rz=3,Ry=1,Rx=0,Sx=0), so I will instead use this for voxel-centered xyz-aligned billboard orientation.
