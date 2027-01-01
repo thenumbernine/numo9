@@ -645,11 +645,12 @@ But how to do this in conjunction with multiple banks, a feature that Tic80 also
 - `drawbrush(brushIndex, screenX, screenY, tilesWide, tilesHigh, [orientation2D, draw16x16Sprites, sheetBlobIndex])` = draw the brush `brushIndex` at screen location `sx, sy` with tile size `w, h`.  You can specify 'orientation' to flip / rotate the stamp.  You can clip the stamp to the tile range `cx, cy, cw, ch`.
 - `blitbrush(brushIndex, tilemapIndex, x, y, w, h, [orientation2D, cx, cy, cw, ch])` = stamp the brush `brushIndex` onto the tilemap `tilemapIndex` at location `x, y` with size `w, h`.  You can specify 'orientation' to flip / rotate the stamp.  You can clip the stamp to the tile range `cx, cy, cw, ch`.
 - `blitbrushmap(brushmapIndex, tilemapIndex, [x, y, cx, cy, cw, ch])` = blit the brushmap `brushmapIndex` onto the tilemap `tilemapIndex` at location `x, y` (defaults to 0,0), clipping to the rect `cx, cy, cw, ch` within the brushmap (default, use full brushmap size).
-- `mesh(mesh3DIndex, [uofs, vofs, sheetIndex, paletteOffset, transparentIndex, spriteBit, spriteMask])` = draw the specified mesh3d blob.
+- `mesh(mesh3DIndex, [uofs, vofs, sheetIndex, paletteOffset, transparentIndex, spriteBit, spriteMask, orientation2D])` = draw the specified mesh3d blob.
 	- uofs, vofs = an amount to offset u and v coordinates (which wrap) in texels, defaults to 0.
 	- sheetIndex = defaults to 0.
+	- orientation2D = how to transform the uofs/vofs selected tile. mind you because with meshes there is no 8x8 vs 16x16 so I'm applying the rotation/scale assuming 16x16 is the unit tile size, you will have to offset your scaled/rotated tile texture coordinates accordingly.
 	- The rest of the parameters are forwarded to `ttri3d()`.
-- `drawvoxel(voxelCode, [sheetIndex, ...])` = draw a single voxel.  `voxelCode` is the uint32 value that is typically stored in a voxelmap.  Additional arguments are forwarded to `mesh`, starting with `sheetIndex`.
+- `drawvoxel(voxelCode, [sheetIndex, paletteOffset, transparentIndex, spriteBit, spriteMask])` = draw a single voxel.  `voxelCode` is the uint32 value that is typically stored in a voxelmap.  Additional arguments are forwarded to `mesh`, starting with `sheetIndex`.
 - `voxelmap(voxelmapIndex, [sheetIndex, paletteOffset])` =  draw voxelmap.
 - `vget(voxelmapIndex, x, y, z)` = read a uint32 value from the voxel map.
 - `vset(voxelmapIndex, x, y, z, value)` = write a uint32 value to the voxel map.

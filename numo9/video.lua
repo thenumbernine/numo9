@@ -1341,7 +1341,7 @@ function AppVideo:triBuf_addTri(
 	v = vertexBufCPU:emplace_back()
 	--]]
 	-- [[ inlining ... is 4x'ing my speed
-	--vertexBufCPU:resize(vertexBufCPU.size + 1)
+	--vertexBufCPU:resize(vertexBufCPU.size + 3)
 	local oldsize = vertexBufCPU.size
 	local newsize = oldsize + 3
 	vertexBufCPU:reserve(newsize)
@@ -3647,17 +3647,18 @@ function AppVideo:drawMesh3D(
 	uofs,
 	vofs,
 	sheetIndex,
-	-- TODO terminology problem ...
-	-- this is passed on to be used as paletteIndexOffset
-	-- but it is passed in as paletteBlobIndex
 	paletteOffset,
 	transparentIndex,
 	spriteBit,
-	spriteMask
+	spriteMask,
+	orientation2D
 )
 	mesh3DIndex = mesh3DIndex or 0
 	uofs = tonumber(uofs or 0)
 	vofs = tonumber(vofs or 0)
+	orientation2D = orientation2D or 0
+	local tileHFlip = 1 & orientation2D
+	local tileRot = (orientation2D >> 1) & 3
 
 	local mesh = self.blobs.mesh3d[mesh3DIndex+1]
 	if not mesh then
@@ -3676,13 +3677,35 @@ function AppVideo:drawMesh3D(
 			local b = vtxs + i+1
 			local c = vtxs + i+2
 --DEBUG:print('drawMesh3D drawing', i, a, b, c)
+			local au, av = tonumber(a.u), tonumber(a.v)
+			local bu, bv = tonumber(b.u), tonumber(b.v)
+			local cu, cv = tonumber(c.u), tonumber(c.v)
+			if tileHFlip ~= 0 then
+				-- hflip
+				au = 16 - au
+				bu = 16 - bu
+				cu = 16 - cu
+			end
+			if tileRot == 1 then
+				au, av = 16 - av, au
+				bu, bv = 16 - bv, bu
+				cu, cv = 16 - cv, cu
+			elseif tileRot == 2 then
+				au, av = 16 - au, 16 - av
+				bu, bv = 16 - bu, 16 - bv
+				cu, cv = 16 - cu, 16 - cv
+			elseif tileRot == 3 then
+				au, av = av, 16 - au
+				bu, bv = bv, 16 - bu
+				cu, cv = cv, 16 - cu
+			end
 			self:drawTexTri3D(
 				-- how to do texcoords faster?
 				-- I hear that casting uint8_t(value) is slow ...
 				-- maybe if I allocated a uint8_t[3] and assigned / added to it?
-				a.x, a.y, a.z, tonumber(a.u + uofs), tonumber(a.v + vofs),
-				b.x, b.y, b.z, tonumber(b.u + uofs), tonumber(b.v + vofs),
-				c.x, c.y, c.z, tonumber(c.u + uofs), tonumber(c.v + vofs),
+				a.x, a.y, a.z, tonumber(au + uofs), tonumber(av + vofs),
+				b.x, b.y, b.z, tonumber(bu + uofs), tonumber(bv + vofs),
+				c.x, c.y, c.z, tonumber(cu + uofs), tonumber(cv + vofs),
 				sheetIndex,
 				paletteOffset,
 				transparentIndex,
@@ -3696,10 +3719,32 @@ function AppVideo:drawMesh3D(
 			local a = vtxs + inds[i]
 			local b = vtxs + inds[i+1]
 			local c = vtxs + inds[i+2]
+			local au, av = tonumber(a.u), tonumber(a.v)
+			local bu, bv = tonumber(b.u), tonumber(b.v)
+			local cu, cv = tonumber(c.u), tonumber(c.v)
+			if tileHFlip ~= 0 then
+				-- hflip
+				au = 16 - au
+				bu = 16 - bu
+				cu = 16 - cu
+			end
+			if tileRot == 1 then
+				au, av = 16 - av, au
+				bu, bv = 16 - bv, bu
+				cu, cv = 16 - cv, cu
+			elseif tileRot == 2 then
+				au, av = 16 - au, 16 - av
+				bu, bv = 16 - bu, 16 - bv
+				cu, cv = 16 - cu, 16 - cv
+			elseif tileRot == 3 then
+				au, av = av, 16 - au
+				bu, bv = bv, 16 - bu
+				cu, cv = cv, 16 - cu
+			end
 			self:drawTexTri3D(
-				a.x, a.y, a.z, tonumber(a.u + uofs), tonumber(a.v + vofs),
-				b.x, b.y, b.z, tonumber(b.u + uofs), tonumber(b.v + vofs),
-				c.x, c.y, c.z, tonumber(c.u + uofs), tonumber(c.v + vofs),
+				a.x, a.y, a.z, tonumber(au + uofs), tonumber(av + vofs),
+				b.x, b.y, b.z, tonumber(bu + uofs), tonumber(bv + vofs),
+				c.x, c.y, c.z, tonumber(cu + uofs), tonumber(cv + vofs),
 				sheetIndex,
 				paletteOffset,
 				transparentIndex,
@@ -3713,7 +3758,15 @@ end
 -- this just draws one single voxel.
 local modelMatPush = matArrType()
 local vox = Voxel()	-- better ffi.cast/ffi.new inside here or store outside?
-function AppVideo:drawVoxel(voxelValue, ...)
+function AppVideo:drawVoxel(
+	voxelValue,
+	-- forwarded to drawMesh3D:
+	sheetIndex,
+	paletteOffset,
+	transparentIndex,
+	spriteBit,
+	spriteMask
+)
 	vox.intval = voxelValue or 0
 
 	ffi.copy(modelMatPush, self.ram.modelMat, ffi.sizeof(modelMatPush))
@@ -3811,7 +3864,12 @@ function AppVideo:drawVoxel(voxelValue, ...)
 		vox.mesh3DIndex,
 		vox.tileXOffset << 3,
 		vox.tileYOffset << 3,
-		...
+		sheetIndex,
+		paletteOffset,
+		transparentIndex,
+		spriteBit,
+		spriteMask,
+		vox.mesh3DTileOrientation2D
 	)
 
 	ffi.copy(self.ram.modelMat, modelMatPush, ffi.sizeof(modelMatPush))
@@ -3903,7 +3961,6 @@ function AppVideo:drawVoxelMap(
 	end
 	--]]
 	-- [[ draw using blob/voxelmap's own GPU buffer
-	-- ... never seems to go that fast
 	self:triBuf_flush()
 
 	self:setPaletteOffset(paletteOffset)

@@ -318,7 +318,11 @@ function EditVoxelMap:init(args)
 					app:drawVoxel(
 						self.meshPickVoxel.intval,
 						self.sheetBlobIndex,
-						self.paletteOffset
+						self.paletteOffset,
+						nil,									-- transparentIndex
+						nil,									-- spriteBit
+						nil,									-- spriteMask
+						self.voxCurSel.mesh3DTileOrientation2D	-- orientation2D
 					)
 					app.ram.paletteBlobIndex = pushPalBlobIndex
 

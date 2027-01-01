@@ -438,6 +438,11 @@ function Chunk:rebuildMesh(app)
 										if occluded then
 											occludedCount = occludedCount + 1
 										else
+
+											-- compute 2D tile orientation here
+											local tileHFlip = vptr.mesh3DTileScaleX
+											local tileRot = vptr.mesh3DTileRotate
+
 											local va = srcVtxs + ai
 											local vb = srcVtxs + bi
 											local vc = srcVtxs + ci
@@ -458,34 +463,96 @@ function Chunk:rebuildMesh(app)
 											--]]
 											-- or I can re-calc the normal from the voxelmap vertex coords, which honestyl is probably just as fast? except the extra normalization...
 
-											local srcv = va
 											-- TODO TODO TODO
 											-- inlining vector:emplace_back got me a 4x speed boost in AppVideo:triBuf_addTri
 											-- so consider it here too if this ever slows down too much
+											--[[
 											local dstVtx1 = vertexBufCPU:emplace_back()
+											--]]
+											-- [[
+											local oldsize = vertexBufCPU.size
+											local newsize = oldsize + 3
+											vertexBufCPU:reserve(newsize)
+											vertexBufCPU.size = newsize
+											local dstVtx1 = vertexBufCPU.v + oldsize
+											--]]
+
+											local srcv = va
+											local tcu = tonumber(srcv.u)
+											local tcv = tonumber(srcv.v)
+											if tileHFlip ~= 0 then
+												tcu = 16 - tcu
+											end
+											if tileRot == 1 then
+												tcu, tcv = 16 - tcv, tcu
+											elseif tileRot == 2 then
+												tcu, tcv = 16 - tcu, 16 - tcv
+											elseif tileRot == 3 then
+												tcu, tcv = tcv, 16 - tcu
+											end
+											tcu = (tcu + uofs) / tonumber(spriteSheetSize.x)
+											tcv = (tcv + vofs) / tonumber(spriteSheetSize.y)
 											dstVtx1.vertex.x, dstVtx1.vertex.y, dstVtx1.vertex.z = vec3to3(mp, srcv.x, srcv.y, srcv.z)
-											dstVtx1.texcoord.x = tonumber(srcv.u + uofs) / tonumber(spriteSheetSize.x)
-											dstVtx1.texcoord.y = tonumber(srcv.v + vofs) / tonumber(spriteSheetSize.y)
+											dstVtx1.texcoord.x = tcu
+											dstVtx1.texcoord.y = tcv
 											dstVtx1.normal = normal
 											dstVtx1.tangent = tangent
 											dstVtx1.extra = extra
 											dstVtx1.box.x, dstVtx1.box.y, dstVtx1.box.z, dstVtx1.box.w = 0, 0, 1, 1
 
 											local srcv = vb
+											local tcu = tonumber(srcv.u)
+											local tcv = tonumber(srcv.v)
+											if tileHFlip ~= 0 then
+												tcu = 16 - tcu
+											end
+											if tileRot == 1 then
+												tcu, tcv = 16 - tcv, tcu
+											elseif tileRot == 2 then
+												tcu, tcv = 16 - tcu, 16 - tcv
+											elseif tileRot == 3 then
+												tcu, tcv = tcv, 16 - tcu
+											end
+											tcu = (tcu + uofs) / tonumber(spriteSheetSize.x)
+											tcv = (tcv + vofs) / tonumber(spriteSheetSize.y)
+											--[[
 											local dstVtx2 = vertexBufCPU:emplace_back()
+											--]]
+											-- [[
+											local dstVtx2 = dstVtx1 + 1
+											--]]
 											dstVtx2.vertex.x, dstVtx2.vertex.y, dstVtx2.vertex.z = vec3to3(mp, srcv.x, srcv.y, srcv.z)
-											dstVtx2.texcoord.x = tonumber(srcv.u + uofs) / tonumber(spriteSheetSize.x)
-											dstVtx2.texcoord.y = tonumber(srcv.v + vofs) / tonumber(spriteSheetSize.y)
+											dstVtx2.texcoord.x = tcu
+											dstVtx2.texcoord.y = tcv
 											dstVtx2.normal = normal
 											dstVtx2.tangent = tangent
 											dstVtx2.extra = extra
 											dstVtx2.box.x, dstVtx2.box.y, dstVtx2.box.z, dstVtx2.box.w = 0, 0, 1, 1
 
 											local srcv = vc
+											local tcu = tonumber(srcv.u)
+											local tcv = tonumber(srcv.v)
+											if tileHFlip ~= 0 then
+												tcu = 16 - tcu
+											end
+											if tileRot == 1 then
+												tcu, tcv = 16 - tcv, tcu
+											elseif tileRot == 2 then
+												tcu, tcv = 16 - tcu, 16 - tcv
+											elseif tileRot == 3 then
+												tcu, tcv = tcv, 16 - tcu
+											end
+											tcu = (tcu + uofs) / tonumber(spriteSheetSize.x)
+											tcv = (tcv + vofs) / tonumber(spriteSheetSize.y)
+											--[[
 											local dstVtx3 = vertexBufCPU:emplace_back()
+											--]]
+											-- [[
+											local dstVtx3 = dstVtx2 + 1
+											--]]
 											dstVtx3.vertex.x, dstVtx3.vertex.y, dstVtx3.vertex.z = vec3to3(mp, srcv.x, srcv.y, srcv.z)
-											dstVtx3.texcoord.x = tonumber(srcv.u + uofs) / tonumber(spriteSheetSize.x)
-											dstVtx3.texcoord.y = tonumber(srcv.v + vofs) / tonumber(spriteSheetSize.y)
+											dstVtx3.texcoord.x = tcu
+											dstVtx3.texcoord.y = tcv
 											dstVtx3.normal = normal
 											dstVtx3.tangent = tangent
 											dstVtx3.extra = extra
