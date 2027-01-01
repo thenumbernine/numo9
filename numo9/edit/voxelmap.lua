@@ -101,6 +101,7 @@ function EditVoxelMap:init(args)
 		getPaletteBlobIndex = function() return self.paletteBlobIndex end,
 	}
 
+
 	local x, y = 6*8, 0
 
 	self[blobSelectField] = UIBlobSelect{
@@ -601,6 +602,17 @@ function EditVoxelMap:init(args)
 	})
 	x = x + 7
 
+	self:addChild(UICheckbox{
+		owner = self,
+		pos = {x, y},
+		text = 'X',
+		tooltip = 'voxel swap',
+		valueTable = self,
+		valueKey = 'isVoxelSwapping',
+	})
+	x = x + 7
+
+
 	self.voxCurSelTextField = UITextField{
 		owner = self,
 		pos = {189, 0},
@@ -715,15 +727,37 @@ function EditVoxelMap:init(args)
 			})
 			x = x + 6
 		end
+		x = x + 1
 
-		self:addChild(UICheckbox{
+		self:addChild(UIButton{
 			owner = self,
 			pos = {x, y},
-			text = 'X',
-			tooltip = 'voxel swap',
-			valueTable = self,
-			valueKey = 'isVoxelSwapping',
+			text = 'H',
+			tooltip = 'tile h-flip orientation',
+			events = {
+				click = function()
+					self.voxCurSel.mesh3DTileScaleX = self.voxCurSel.mesh3DTileScaleX + 1
+					self:updateVoxCurSel()
+				end,
+			},
 		})
+		x = x + 6
+
+		for pm=-1,1,2 do
+			self:addChild(UIButton{
+				owner = self,
+				pos = {x, y},
+				text = assert.index({[-1]='<', [1]='>'}, pm),
+				tooltip = 'tile rotate orientation '..(pm > 0 and '+' or '-'),
+				events = {
+					click = function()
+						self.voxCurSel.mesh3DTileRotate = self.voxCurSel.mesh3DTileRotate + pm
+						self:updateVoxCurSel()
+					end,
+				},
+			})
+			x = x + 6
+		end
 	end
 
 	local function handleMapViewMouseEvent(mapView, e)
