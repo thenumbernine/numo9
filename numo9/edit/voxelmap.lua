@@ -232,6 +232,9 @@ function EditVoxelMap:init(args)
 									self.voxCurSel.mesh3DIndex = index
 								end
 								self:updateVoxCurSel()
+
+								e:stopPropagation()
+								e:preventDefault()
 							elseif e.sdl.button.button == sdl.SDL_BUTTON_RIGHT then
 								--if doubleClick then-- TODO fix double click
 								popup.visibility = 'hidden'
@@ -239,9 +242,19 @@ function EditVoxelMap:init(args)
 								app.editMode = 'mesh3d'
 								app:setMenu(app.editMesh3D)
 
-								-- why this doens't work? proly cuz before i had this outside the mouse region test block....
-								--app.editMesh3D.mesh3DBlobIndex = self.meshPickVoxel.mesh3DIndex
-								app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
+								if popupField == 'orientationPick' then
+									app.editMesh3D.mesh3DBlobIndex = self.voxCurSel.mesh3DIndex
+								else
+									app.editMesh3D.mesh3DBlobIndex = index
+								end
+								app.editMesh3D.sheetBlobIndex = self.sheetBlobIndex
+								app.editMesh3D.paletteBlobIndex = self.paletteBlobIndex
+								app.editMesh3D.paletteOffset = self.paletteOffset
+								app.editMesh3D.tileSel.pos.x = self.tileSel.pos.x
+								app.editMesh3D.tileSel.pos.y = self.tileSel.pos.y
+
+								e:stopPropagation()
+								e:preventDefault()
 							end
 						end,
 					},
@@ -698,14 +711,21 @@ function EditVoxelMap:init(args)
 
 		-- rotate orientation? or selection? orientation for now ...
 		for axis=0,2 do
+			local xyz = string.char(('x'):byte()+axis)
+			local field = 'rot'..xyz:upper()
 			for pm=-1,1,2 do
+				local strlr = assert.index({[-1]='<', [1]='>'}, pm)
+				local strpm = assert.index({[-1]='-', [1]='+'}, pm)
 				self:addChild(UIButton{
 					owner = self,
 					pos = {x, y},
-					text = assert.index({[-1]='<', [1]='>'}, pm),
-					tooltip = 'rotate '
-						..string.char(('x'):byte()+axis)
-						..assert.index({[-1]='-', [1]='+'}, pm),
+					text = strlr,
+					-- don't bother show dynamic because applying the rotation transform doesn't correlate with the rotation fields
+					-- but it would be nice to see the rotation fields somewhere ...
+					tooltip = function()
+						return 'rotate '..xyz..strpm
+						..' ('..field..'='..self.voxCurSel[field]..')'
+					end,
 					events = {
 						click = function()
 							self.voxCurSel.orientation3D = blobClass.orientationRotations[self.voxCurSel.orientation3D+1][axis+1][pm & 3]
@@ -716,12 +736,17 @@ function EditVoxelMap:init(args)
 				x = x + 6
 			end
 		end
+		x = x + 1
 		for axis=0,2 do
+			local xyz = string.char(('x'):byte()+axis)
 			self:addChild(UIButton{
 				owner = self,
 				pos = {x, y},
-				text = string.char(('x'):byte()+axis),
-				tooltip = 'scale '..string.char(('x'):byte()+axis),
+				text = xyz,
+				tooltip = function()
+					return 'scale '..xyz
+						..' (scaleX='..self.voxCurSel.scaleX..')'
+				end,
 				events = {
 					click = function()
 						self.voxCurSel.orientation3D = blobClass.orientationRotations[self.voxCurSel.orientation3D+1][axis+4][1]
@@ -733,11 +758,17 @@ function EditVoxelMap:init(args)
 		end
 		x = x + 1
 
+		-- hmm the voxel rotate/scale applies wrt local frame ...
+		-- while the texcoord rotate/scale applies wrt global frame ...
 		self:addChild(UIButton{
 			owner = self,
 			pos = {x, y},
 			text = 'H',
-			tooltip = 'tile h-flip orientation',
+			tooltip = function()
+				return 'tile h-flip orientation ('
+					..self.voxCurSel.mesh3DTileScaleX
+					..')'
+			end,
 			events = {
 				click = function()
 					self.voxCurSel.mesh3DTileScaleX = self.voxCurSel.mesh3DTileScaleX + 1
@@ -748,11 +779,16 @@ function EditVoxelMap:init(args)
 		x = x + 6
 
 		for pm=-1,1,2 do
+			local strlr = assert.index({[-1]='<', [1]='>'}, pm)
+			local strpm = assert.index({[-1]='-', [1]='+'}, pm)
 			self:addChild(UIButton{
 				owner = self,
 				pos = {x, y},
-				text = assert.index({[-1]='<', [1]='>'}, pm),
-				tooltip = 'tile rotate orientation '..(pm > 0 and '+' or '-'),
+				text = strpm,
+				tooltip = function()
+					return 'tile rotate orientation '..strpm
+						..' ('..self.voxCurSel.mesh3DTileRotate..')'
+				end,
 				events = {
 					click = function()
 						self.voxCurSel.mesh3DTileRotate = self.voxCurSel.mesh3DTileRotate + pm
