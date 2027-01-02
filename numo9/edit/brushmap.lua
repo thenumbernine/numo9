@@ -543,7 +543,7 @@ function EditBrushmap:update()
 						self.tilePanPressed = false
 					end
 
-					if not self.tooltip then
+					if #self.tooltip == 0 then
 						self:setTooltip(tx..','..ty, mouseX-8, mouseY-8, 0xc, 0)
 					end
 				end

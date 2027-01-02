@@ -304,10 +304,12 @@ assert.index(vs, oldNumVtxs + 1 + cubeIndexes[i+2])
 				self:replaceMeshBlobWithVtxRefAndTriList(vs, ts)
 
 				-- reset mouseover selection-testing tables to only select the new indexes
-				self.mouseoverVertexIndexSet = {}
-				self.selectedVertexIndexSet = range(oldNumVtxs, oldNumVtxs + #cubeVtxPoss - 1)
-					:mapi(function(i) return true, i end)
-					:setmetatable(nil)	-- select new vtxs only
+				self.mouseoverVertexIndexSet:clear()
+				self.selectedVertexIndexSet:clear()
+				-- select new vtxs only
+				for i=oldNumVtxs, oldNumVtxs + #cubeVtxPoss - 1 do
+					self.selectedVertexIndexSet[i] = true
+				end
 				self:refreshSelection()
 			end,
 		}
@@ -473,8 +475,8 @@ assert.index(vs, oldNumVtxs + 1 + cubeIndexes[i+2])
 
 						self.undo:push()
 						self:replaceMeshBlobWithVtxRefAndTriList(vs, ts)
-						self.mouseoverVertexIndexSet = {}
-						self.selectedVertexIndexSet = {}
+						self.mouseoverVertexIndexSet:clear()
+						self.selectedVertexIndexSet:clear()
 						self:refreshSelection()
 						return
 					end
@@ -512,8 +514,8 @@ assert.index(vs, oldNumVtxs + 1 + cubeIndexes[i+2])
 					-- now automatically pick out unused vtxs and degenerate tris
 					self.undo:push()
 					self:replaceMeshBlobWithVtxRefAndTriList(vs, ts)
-					self.mouseoverVertexIndexSet = {}
-					self.selectedVertexIndexSet = {}
+					self.mouseoverVertexIndexSet:clear()
+					self.selectedVertexIndexSet:clear()
 					self:refreshSelection()
 					return
 				end,
@@ -672,8 +674,8 @@ assert(tj2)
 								or (ap2 == bp1 and ap1 == bp2)
 								then
 --DEBUG:print('found at subind', i, j)
-									t1[1], t1[2], t1[3] = a3, b1, b3
-									t2[1], t2[2], t2[3] = b3, b2, a3
+									t1[1], t1[2], t1[3] = a3, b3, b1
+									t2[1], t2[2], t2[3] = b3, a3, b2
 									found = true
 									goto done
 								end
@@ -828,8 +830,8 @@ assert(tj2)
 					self.axisFlags = {}
 					if self:removeDegenTris() then
 						-- TODO just stop using indexes for these...
-						self.mouseoverVertexIndexSet = {}
-						self.selectedVertexIndexSet = {}
+						self.mouseoverVertexIndexSet:clear()
+						self.selectedVertexIndexSet:clear()
 						self:refreshSelection()
 					end
 				else
@@ -912,9 +914,9 @@ assert(tj2)
 					self:replaceMeshBlobWithVtxRefAndTriList(vs, ts)
 
 					-- reset mouseover selection-testing tables
-					self.mouseoverVertexIndexSet = {}
+					self.mouseoverVertexIndexSet:clear()
 					-- select-none
-					self.selectedVertexIndexSet = {}
+					self.selectedVertexIndexSet:clear()
 					self:refreshSelection()
 
 					-- return and don't let anything else use the invalidated mesh functions until we refresh things
@@ -922,13 +924,13 @@ assert(tj2)
 					if next(self.selectedVertexIndexSet) == nil then
 						local numVtxs = mesh3DBlob:getNumVertexes()
 						-- select all
-						self.selectedVertexIndexSet = {}
+						self.selectedVertexIndexSet:clear()
 						for i=0,numVtxs-1 do
 							self.selectedVertexIndexSet[i] = true
 						end
 					else
 						-- select none
-						self.selectedVertexIndexSet = {}
+						self.selectedVertexIndexSet:clear()
 					end
 					self:refreshSelection()
 				elseif sdlkey == sdl.SDLK_G then
@@ -1057,12 +1059,15 @@ function EditMesh3D:onCartLoad()
 
 	self.orbit = Orbit(self.app)
 
+	self.mouseoverVertexIndexSet = table()
+	self.selectedVertexIndexSet = table()
+
 	self:resetSelection()
 end
 
 function EditMesh3D:resetSelection()
-	self.mouseoverVertexIndexSet = {}	-- keys are 0-based vertex indexes
-	self.selectedVertexIndexSet = {}	-- keys are 0-based vertex indexes
+	self.mouseoverVertexIndexSet:clear()	-- keys are 0-based vertex indexes
+	self.selectedVertexIndexSet:clear()	-- keys are 0-based vertex indexes
 
 	self.selectedEdges = table()	-- table of vec2i's of 0-based index-of-indexes between two edges
 	self.selectedTriIndexSet = {}		-- keys are 0-based triangle indexes (so 0,1,2 , not index-array values which are 0,3,6)
@@ -1424,9 +1429,10 @@ function EditMesh3D:update()
 					end
 				end
 				if bestVtxIndex then
-					self.mouseoverVertexIndexSet = {[bestVtxIndex] = true}
+					self.mouseoverVertexIndexSet:clear()
+					self.mouseoverVertexIndexSet[bestVtxIndex] = true
 				elseif next(self.mouseoverVertexIndexSet) then
-					self.mouseoverVertexIndexSet = {}
+					self.mouseoverVertexIndexSet:clear()
 				end
 			elseif self.meshEditForm == 'edges' then
 				-- find the best edge, toggle its selection if not selected
@@ -1608,7 +1614,7 @@ function EditMesh3D:update()
 
 				if self.meshEditForm == 'vertexes' then
 					if not shift then
-						self.selectedVertexIndexSet = {}
+						self.selectedVertexIndexSet:clear()
 					end
 
 					if self.mouseLeftButtonDown
@@ -1634,7 +1640,7 @@ function EditMesh3D:update()
 					self:refreshSelection()
 				elseif self.meshEditForm == 'edges' then
 					if not shift then
-						self.selectedVertexIndexSet = {}
+						self.selectedVertexIndexSet:clear()
 						self.selectedEdges = table()
 					end
 
@@ -1679,7 +1685,7 @@ function EditMesh3D:update()
 					self.mouseLeftButtonDown = nil	-- clear mousedown pos
 
 					-- now rebuild vertexes from selected edges
-					self.selectedVertexIndexSet = {}
+					self.selectedVertexIndexSet:clear()
 					for _,e in ipairs(self.selectedEdges) do
 						for _,ii in ipairs{e:unpack()} do
 							local i = self:getIndex(ii)
@@ -1689,7 +1695,7 @@ function EditMesh3D:update()
 					self:refreshSelection(true)	-- true = don't also rebuild selectedEdges
 				elseif self.meshEditForm == 'tris' then
 					if not shift then
-						self.selectedVertexIndexSet = {}
+						self.selectedVertexIndexSet:clear()
 						self.selectedTriIndexSet = {}
 						self.tileSel.selectedTriIndexSet = self.selectedTriIndexSet
 					end
@@ -1723,7 +1729,7 @@ function EditMesh3D:update()
 					end
 
 					-- now rebuild vertexes from selected edges
-					self.selectedVertexIndexSet = {}
+					self.selectedVertexIndexSet:clear()
 					for ti in pairs(self.selectedTriIndexSet) do
 						for ii=0,2 do
 							local i = self:getIndex(3*ti+ii)
@@ -1741,8 +1747,8 @@ function EditMesh3D:update()
 				self.axisFlags = {}
 				if self:removeDegenTris() then
 					-- TODO just stop using indexes for these...
-					self.mouseoverVertexIndexSet = {}
-					self.selectedVertexIndexSet = {}
+					self.mouseoverVertexIndexSet:clear()
+					self.selectedVertexIndexSet:clear()
 				end
 				--return	-- don't let our mouse sets go bad or something
 				-- but I want mouse left down cleared...
@@ -1874,7 +1880,7 @@ function EditMesh3D:update()
 						v.x, v.y, v.z+1024,
 						color, 8, app.paletteMenuTex)
 
-					if not self.tooltip then
+					if #self.tooltip == 0 then
 						self:setTooltip(tostring(v), mouseX-8, mouseY-8, 0xfc, 0)
 					end
 				end
@@ -1986,8 +1992,8 @@ function EditMesh3D:popUndo(redo)
 	app.blobs.mesh3d[self.mesh3DBlobIndex+1] = BlobMesh3D(entry.data)
 
 	-- and invalidate all selections (or maybe i should save selection with the undo buffer....)
-	self.mouseoverVertexIndexSet = {}
-	self.selectedVertexIndexSet = {}
+	self.mouseoverVertexIndexSet:clear()
+	self.selectedVertexIndexSet:clear()
 	self.selectedEdges = table()
 
 	self.selectedTriIndexSet = table()
