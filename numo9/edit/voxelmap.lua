@@ -1142,7 +1142,9 @@ function EditVoxelMap:init(args)
 					end
 				end
 
-				if leftPress then
+				if leftPress
+				and sideIndex
+				then
 					-- figure out what side of the cube we're on ...
 					-- try to get the surface normal pointing back at the player, i.e. prev cube minus next cube pos
 					-- needs to know what side you clicked on
@@ -1159,7 +1161,7 @@ function EditVoxelMap:init(args)
 						dirs:remove(5)
 					end
 					if #dirs ~= 4 then
-						print("somehow removed too many dirs, must have a weird sideIndex: "..sideIndex)
+						print("somehow removed too many dirs, must have a weird sideIndex: "..tostring(sideIndex))
 					else
 						local addr = voxblob:getVoxelAddr(npti:unpack())
 						if addr then
