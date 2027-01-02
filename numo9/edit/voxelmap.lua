@@ -784,7 +784,7 @@ function EditVoxelMap:init(args)
 			self:addChild(UIButton{
 				owner = self,
 				pos = {x, y},
-				text = strpm,
+				text = strlr,
 				tooltip = function()
 					return 'tile rotate orientation '..strpm
 						..' ('..self.voxCurSel.mesh3DTileRotate..')'
