@@ -12,12 +12,13 @@ path(arg[0]):getdir():cd()
 -- fails, but to include other files, I gotta tweak the path anyways
 package.path = package.path..';../?.lua'
 local BlobVoxelMap = require 'numo9.blob.voxelmap'
-local Voxel = ffi.typeof'Voxel'
+local Voxel = require 'numo9.rom'.Voxel
+local Voxel_p = ffi.typeof('$*', Voxel)
 
 local i = ffi.cast('uint32_t*', d)
 local sx, sy, sz = i[0], i[1], i[2]
 assert.eq((3 + sx * sy * sz) << 2, #d)
-local v = ffi.cast('Voxel*', i + 3)
+local v = ffi.cast(Voxel_p, i + 3)
 for name in v[0]:fielditer() do
 	keys:insert(name)
 end
