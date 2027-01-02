@@ -970,6 +970,8 @@ assert(tj2)
 						drawViewInvMat.ptr[10]
 					):normalize()
 
+				elseif sdlkey == sdl.SDLK_U then
+					self.editTexCoords = not self.editTexCoords
 				-- TODO or maybe use this for flipping common edge between two tris?
 				elseif sdlkey == sdl.SDLK_F then
 					self.drawFaces = not self.drawFaces
