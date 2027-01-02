@@ -173,7 +173,7 @@ local matArrType = vec4x4fcol
 -- sfx needs loop offset and samples
 local loopOffsetType = addrType
 local SFX = struct{
-	name = 'SFX',
+	ctypeOnly = true,
 	fields = {
 		{name='loopOffset', type=loopOffsetType},
 		{name='sample', type=ffi.typeof('$[1]', audioSampleType)},
@@ -258,6 +258,7 @@ how about I first say audio is stored mono 16bit-samples ... any length?
 --]]
 local Numo9ChannelFlags = struct{
 	name = 'Numo9ChannelFlags',
+	--ctypeOnly = true,	-- TODO
 	fields = {
 		--[[
 		do i really need an 'enabled' flag?  why not just use volume?
@@ -275,6 +276,7 @@ local Numo9ChannelFlags = struct{
 }
 local Numo9Channel = struct{
 	name = 'Numo9Channel',
+	--ctypeOnly = true,	-- TODO
 	fields = {
 		-- byte offset of where we are playing in the current sample
 		-- this is going to be incremented by the pitch, which is 4.12 fixed so 0x1000 <=> 1:1 pitch
@@ -308,6 +310,7 @@ local Numo9Channel = struct{
 -- we can play so many music tracks at once ...
 local Numo9MusicPlaying = struct{
 	name = 'Numo9MusicPlaying',
+	--ctypeOnly = true,	-- TODO
 	fields = {
 		{name='isPlaying', type=uint8_t},	-- TODO flags
 		{name='musicID', type=uint8_t},
@@ -330,6 +333,7 @@ local blobCountType = addrType
 
 local BlobEntry = struct{
 	name = 'BlobEntry',
+	--ctypeOnly = true,	-- TODO
 	fields = {
 		{name='type', type=uint32_t},
 		{name='addr', type=addrType},
@@ -345,6 +349,7 @@ local maxLights = 256
 -- last i checked: 0x0208aa is lights
 local Light = struct{
 	name = 'Light',
+	--ctypeOnly = true,	-- TODO
 	fields = {
 		{name='enabled', type=uint16_t},		-- bitflags of LIGHT_ENABLED_*
 		{name='hitIncIndex', type=uint16_t},	-- increment index to use if the light hit the fragment.  for cascading-shadowmaps ... if the light shadowmap test fails then increment.  if it passes then go to this value (to skip multiple cascading volumes per one light)
@@ -360,7 +365,7 @@ local Light = struct{
 }
 -- TODO somehow provide this to ramaddr, or in docs somewhere ...
 --[[
-print('local lightStructSize = '..('0x%02x'):format(ffi.sizeof'Light'))
+print('local lightStructSize = '..('0x%02x'):format(ffi.sizeof(Light)))
 for name,ctype in Light:fielditer() do	-- TODO struct iterable fields ...
 	local offset = ffi.offsetof(Light, name)
 	local size = ffi.sizeof(ctype)
@@ -414,7 +419,7 @@ enum {
 ]]
 
 local RAM = struct{
-	name = 'RAM',
+	ctypeOnly = true,
 	union = true,
 	fields = {
 		{name='v', type='uint8_t[1]', no_iter=true},
@@ -511,7 +516,7 @@ local RAM = struct{
 				{name='lightmapHeight', type=uint16_t},
 				{name='lightAmbientColor', type=float_3},
 				{name='numLights', type=uint16_t},
-				{name='lights', type='Light['..maxLights..']'},
+				{name='lights', type=ffi.typeof('$['..maxLights..']', Light)},
 
 				-- depth-of-field ...
 				{name='dofFocalDist', type=float},
@@ -577,7 +582,7 @@ local function deltaCompress(
 end
 
 local Stamp = struct{
-	name = 'Stamp',
+	ctypeOnly = true,
 	fields = {
 		{name='brush', type='uint16_t:13'},
 		{name='orientation', type='uint16_t:3'},
@@ -593,7 +598,7 @@ assert.eq(ffi.sizeof(Stamp), 10)
 -- TODO rename to 'MeshVertex' to not confused with videomode.lua's Numo9Vertex
 -- or just make them all nameless?
 local Vertex = struct{
-	name = 'Vertex',
+	ctypeOnly = true,
 	fields = {
 		{name='x', type=int16_t},
 		{name='y', type=int16_t},
@@ -614,8 +619,8 @@ local vertexTexcoordMax = 127
 local vertexMeshFileCoordScale = 128
 local vertexMeshFileTexcoordScale = 256
 
-ffi.cdef[[
-typedef union {
+local Voxel = ffi.typeof[[
+union {
 	uint32_t intval;
 
 	// TODO another struct here for voxcolormap
@@ -656,9 +661,8 @@ typedef union {
 		uint32_t rotX : 1;
 		uint32_t scaleX : 1;
 	};
-} Voxel;
+}
 ]]
-local Voxel = ffi.typeof'Voxel'
 assert.eq(ffi.sizeof(Voxel), 4)
 local voxelMapEmptyValue = 0xffffffff
 local voxelmapSizeType = uint32_t	-- type for the header's size xyz
@@ -711,6 +715,7 @@ return {
 	pitchPrec = pitchPrec,
 	Numo9Channel = Numo9Channel,
 	Numo9MusicPlaying = Numo9MusicPlaying,
+	SFX = SFX,
 
 	RAM = RAM,
 

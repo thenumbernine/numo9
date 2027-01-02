@@ -145,6 +145,7 @@ local template = require 'template'
 local assert = require 'ext.assert'
 local table = require 'ext.table'
 local class = require 'ext.class'
+local struct = require 'struct'
 local vec2i = require 'vec-ffi.vec2i'
 local vec2f = require 'vec-ffi.vec2f'
 local vec3f = require 'vec-ffi.vec3f'
@@ -175,9 +176,8 @@ local maxLights = numo9_rom.maxLights
 local uint8_t_p = ffi.typeof'uint8_t*'
 
 
-local struct = require 'struct'
 local Numo9Vertex = struct{
-	name = 'Numo9Vertex',
+	ctypeOnly = true,
 	fields = {
 		{name='vertex', type='vec3f'},
 		{name='texcoord', type='vec2f'},
@@ -188,8 +188,8 @@ local Numo9Vertex = struct{
 	},
 }
 
-ffi.cdef[[
-typedef struct calcLightBlit_light_t {
+local calcLightBlit_light_t = ffi.typeof[[
+struct {
 	vec4x4fcol viewProjMat;		// used for light depth coord transform, and for determining the light pos
 	vec4f region;               // uint16_t[4] x y w h / (lightmapWidth, lightmapHeight)
 	vec4f ambientColor;         // per light ambient (is attenuated, so its diffuse without dot product dependency).
@@ -201,30 +201,28 @@ typedef struct calcLightBlit_light_t {
 	vec2f cosAngleRange;        // cosine(outer angle), 1 / (cosine(inner angle) - cosine(outer angle)) = {0,1}
 	uint32_t enabled;
 	uint32_t hitIncIndex;
-} calcLightBlit_light_t;
+}
 ]]
---DEBUG:print("ffi.sizeof'calcLightBlit_light_t'", ffi.sizeof'calcLightBlit_light_t')
+--DEBUG:print("ffi.sizeof(calcLightBlit_light_t)", ffi.sizeof(calcLightBlit_light_t))
 
-ffi.cdef(template([[
-typedef struct calcLightBlit_fragUni_t {
+local calcLightBlit_fragUni_t = struct{
+	ctypeOnly = true,
+	fields = {
+		{name='lights', type=ffi.typeof('$['..maxLights..']', calcLightBlit_light_t)},
 
-	calcLightBlit_light_t lights[<?=maxLights?>];
+		-- lighting variables in RAM:
 
-	// lighting variables in RAM:
+		{name='lightAmbientColor', type='vec3f'},	-- overall ambient level
+		{name='numLights', type='uint32_t'},
 
-	vec3f lightAmbientColor;	// overall ambient level
-	uint32_t numLights;
+		{name='drawViewPos', type='vec3f'},
+		{name='debugDraw', type='int'},
 
-	vec3f drawViewPos;
-	int debugDraw;
-
-	float lightDepthTestEpsilon;
-	vec3f padding;
-} calcLightBlit_fragUni_t;
-]], {
-	maxLights = maxLights,
-}))
---DEBUG:print("ffi.sizeof'calcLightBlit_fragUni_t'", ffi.sizeof'calcLightBlit_fragUni_t')
+		{name='lightDepthTestEpsilon', type='float'},
+		{name='padding', type='vec3f'},
+	},
+}
+--DEBUG:print("ffi.sizeof(calcLightBlit_fragUni_t)", ffi.sizeof(calcLightBlit_fragUni_t))
 
 local VideoMode = class()
 
@@ -1033,11 +1031,11 @@ if (debugDraw == 4) {	// debug show the first light buffer
 
 		-- hmm, on some platforms / GL drivers this works, on others it doesn't ...
 		assert.eq(
-			ffi.sizeof'calcLightBlit_fragUni_t',
+			ffi.sizeof(calcLightBlit_fragUni_t),
 			fragBlock.dataSize,
 			'sizeof(calcLightBlit_fragUni_t) vs fragBlock.dataSize'
 		)
-		self.fragUniCPU = ffi.new'calcLightBlit_fragUni_t'
+		self.fragUniCPU = ffi.new(calcLightBlit_fragUni_t)
 		self.fragUniGPU = GLUniformBuffer{
 			data = self.fragUniCPU,
 			size = fragBlock.dataSize,

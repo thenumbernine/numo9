@@ -7,6 +7,7 @@ local numo9_rom = require 'numo9.rom'
 local BlobEntry = numo9_rom.BlobEntry
 local sizeofRAMWithoutROM = numo9_rom.sizeofRAMWithoutROM
 local matType = numo9_rom.matType
+local RAM = numo9_rom.RAM
 
 local numo9_video = require 'numo9.video'
 local resetFont = numo9_video.resetFont
@@ -16,8 +17,7 @@ local resetAnimSheet = numo9_video.resetAnimSheet
 
 local uint8_t_p = ffi.typeof'uint8_t*'
 local uint8_t_arr = ffi.typeof'uint8_t[?]'
-local RAM = ffi.typeof'RAM'
-local RAM_ref = ffi.typeof'RAM&'
+local RAM_ref = ffi.typeof('$&', RAM)
 
 
 -- maps from type-index to name
@@ -403,7 +403,6 @@ end
 return {
 	AppBlobs = AppBlobs,
 	minBlobPerType = minBlobPerType,
-	BlobEntry = BlobEntry,
 	blobClassNameForType = blobClassNameForType,
 	blobClassForName = blobClassForName,
 	blobTypeForClassName = blobTypeForClassName,

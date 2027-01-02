@@ -17,6 +17,8 @@ local menuFontWidth = numo9_rom.menuFontWidth
 local sampleFramesPerSecond = numo9_rom.audioSampleRate
 local pitchPrec = numo9_rom.pitchPrec
 local audioAllMixChannelsInBytes = numo9_rom.audioAllMixChannelsInBytes
+local Numo9Channel = numo9_rom.Numo9Channel
+local SFX = numo9_rom.SFX
 
 local UIButton = require 'numo9.ui.button'
 local UICheckbox = require 'numo9.ui.checkbox'
@@ -30,8 +32,8 @@ local uint8_t = ffi.typeof'uint8_t'
 local uint8_t_p = ffi.typeof'uint8_t*'
 local uint16_t_1 = ffi.typeof'uint16_t[1]'
 local uint16_t_p = ffi.typeof'uint16_t*'
-local SFX_p = ffi.typeof'SFX*'
-local Numo9ChannelArr = ffi.typeof'Numo9Channel[?]'
+local SFX_p = ffi.typeof('$*', SFX)
+local Numo9ChannelArr = ffi.typeof('$[?]', Numo9Channel)
 
 
 local EditMusic = require 'numo9.ui':subclass()
