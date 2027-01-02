@@ -693,6 +693,9 @@ function EditLevel:onCartLoad()
 	self.rotateMouseScreenDownPos = vec2d()	-- rotation mouse down screen coordinates relative to center
 
 	self:readCodeBlob()
+
+	-- either refresh it or just hide it
+	self.propsList.visibility = 'hidden'
 end
 
 function EditLevel:resetOrbit()
