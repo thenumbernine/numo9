@@ -19,6 +19,7 @@ local i = ffi.cast('uint32_t*', d)
 local sx, sy, sz = i[0], i[1], i[2]
 assert.eq((3 + sx * sy * sz) << 2, #d)
 local v = ffi.cast(Voxel_p, i + 3)
+local keys = table()
 for name in v[0]:fielditer() do
 	keys:insert(name)
 end
